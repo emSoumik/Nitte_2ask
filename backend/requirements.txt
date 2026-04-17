@@ -2,11 +2,9 @@ fastapi
 uvicorn[standard]
 python-multipart
 pymupdf
-groq
 sentence-transformers
-faiss-cpu
-tiktoken
+llama-index-core
 numpy
 python-dotenv
-huggingface-hub
-python-docx
+passlib[bcrypt]
+python-jose[cryptography]

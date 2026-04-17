@@ -1,51 +1,76 @@
-import React, { useState } from 'react';
-// Auth disabled for now — uncomment to re-enable
-// import { supabase } from './supabase';
-// import AuthPage from './pages/AuthPage';
+import React, { useState, useEffect } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import Sidebar from './components/Sidebar';
-import TopNav from './components/TopNav';
 import Dashboard from './pages/Dashboard';
-import NewCreditAssessment from './pages/NewCreditAssessment';
-import AIAnalysis from './pages/AIAnalysis';
-import ResearchInsights from './pages/ResearchInsights';
-import CreditRecommendation from './pages/CreditRecommendation';
-import CAMReport from './pages/CAMReport';
-import DocQuery from './pages/DocQuery';
-import GSTCrossValidation from './pages/GSTCrossValidation';
-import SWOTAnalysis from './pages/SWOTAnalysis';
+import UploadCenter from './pages/UploadCenter';
+import TransactionsView from './pages/TransactionsView';
+import InvoiceStudio from './pages/InvoiceStudio';
+import AuditTrail from './pages/AuditTrail';
+import AskCFO from './pages/AskCFO';
+import Onboarding from './pages/Onboarding';
+import Login from './pages/Login';
+import Signup from './pages/Signup';
 
-export default function App() {
-  const [user] = useState({ name: 'Guest', email: '' });
-  const [page, setPage] = useState('dashboard');
-  const [mounted, setMounted] = useState(new Set(['dashboard']));
+const PageWrapper = ({ children }) => (
+  <motion.div
+    initial={{ opacity: 0, scale: 0.99, y: 5 }}
+    animate={{ opacity: 1, scale: 1, y: 0 }}
+    exit={{ opacity: 0, scale: 1.01, y: -5 }}
+    transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
+    className="w-full"
+  >
+    {children}
+  </motion.div>
+);
 
-  const handleLogout = () => {};  // no-op while auth is disabled
-
-  const handleNavigate = (to) => {
-    setPage(to);
-    setMounted(prev => { const n = new Set(prev); n.add(to); return n; });
-  };
-
-  const show = (key) => ({ display: page === key ? 'block' : 'none' });
+const AnimatedRoutes = ({ isAuthenticated, setIsAuthenticated }) => {
+  const location = useLocation();
+  
+  const ProtectedLayout = ({ children }) => (
+    <div className="flex bg-[var(--bg-primary)] text-[var(--text-primary)] min-h-screen font-sans">
+      <Sidebar setAuth={setIsAuthenticated} />
+      <main className="flex-1 overflow-y-auto px-12 py-16 scroll-smooth">
+        <AnimatePresence mode="wait">
+           <PageWrapper key={location.pathname}>
+            {children}
+           </PageWrapper>
+        </AnimatePresence>
+      </main>
+    </div>
+  );
 
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden">
-      <Sidebar currentPage={page} onNavigate={handleNavigate} />
-      <div className="flex-1 flex flex-col ml-64 min-w-0">
-        <TopNav currentPage={page} user={user} onLogout={handleLogout} />
-        <main className="flex-1 overflow-y-auto">
-          {mounted.has('dashboard')      && <div style={show('dashboard')}><Dashboard onNavigate={handleNavigate} /></div>}
-          {mounted.has('assessment')     && <div style={show('assessment')}><NewCreditAssessment onNavigate={handleNavigate} /></div>}
-          {mounted.has('analysis')       && <div style={show('analysis')}><AIAnalysis onNavigate={handleNavigate} /></div>}
-          {mounted.has('swot')           && <div style={show('swot')}><SWOTAnalysis /></div>}
-          {mounted.has('research')       && <div style={show('research')}><ResearchInsights /></div>}
-          {mounted.has('recommendation') && <div style={show('recommendation')}><CreditRecommendation onNavigate={handleNavigate} /></div>}
-          {mounted.has('report')         && <div style={show('report')}><CAMReport /></div>}
-          {mounted.has('docquery')       && <div style={show('docquery')}><DocQuery /></div>}
-          {mounted.has('gstvalidate')    && <div style={show('gstvalidate')}><GSTCrossValidation /></div>}
-        </main>
-      </div>
-    </div>
+    <Routes location={location} key={location.pathname.split('/')[1]}>
+      <Route path="/login" element={
+        isAuthenticated ? <Navigate to="/" /> : <Login setAuth={setIsAuthenticated} />
+      } />
+      <Route path="/signup" element={
+        isAuthenticated ? <Navigate to="/" /> : <Signup setAuth={setIsAuthenticated} />
+      } />
+      
+      <Route path="/" element={<ProtectedLayout><Dashboard /></ProtectedLayout>} />
+      <Route path="/uploads" element={<ProtectedLayout><UploadCenter /></ProtectedLayout>} />
+      <Route path="/transactions" element={<ProtectedLayout><TransactionsView /></ProtectedLayout>} />
+      <Route path="/invoices" element={<ProtectedLayout><InvoiceStudio /></ProtectedLayout>} />
+      <Route path="/audit" element={<ProtectedLayout><AuditTrail /></ProtectedLayout>} />
+      <Route path="/ask-cfo" element={<ProtectedLayout><AskCFO /></ProtectedLayout>} />
+      <Route path="/profile" element={<ProtectedLayout><Onboarding /></ProtectedLayout>} />
+      
+      {/* Legacy/Redirects */}
+      <Route path="/verification" element={<Navigate to="/uploads" replace />} />
+    </Routes>
+  );
+};
+
+function App() {
+  const [isAuthenticated, setIsAuthenticated] = useState(true); // Bypass for demo as requested
+  
+  return (
+    <Router>
+      <AnimatedRoutes isAuthenticated={isAuthenticated} setIsAuthenticated={setIsAuthenticated} />
+    </Router>
   );
 }
 
+export default App;
