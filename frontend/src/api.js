@@ -1,4 +1,4 @@
-const BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
+export const BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 
 function toReadableError(error, fallback) {
   if (error instanceof Error && error.message === 'Failed to fetch') {
@@ -68,6 +68,7 @@ export const getInvoices = () => apiFetch('/invoices');
 export const getAuditEvents = () => apiFetch('/audit/events');
 export const getProofs = () => apiFetch('/audit/proofs');
 export const getInsights = () => apiFetch('/finance/insights');
+export const getPlanning = () => apiFetch('/finance/planning');
 export const askCfo = (question) =>
   apiFetch('/cfo/ask', {
     method: 'POST',
@@ -83,6 +84,8 @@ export async function uploadDocument(file) {
     body: formData,
   });
 }
+
+export const deleteDocument = (id) => apiFetch(`/documents/${id}`, { method: 'DELETE' });
 
 export const createInvoice = (payload) =>
   apiFetch('/invoices', {

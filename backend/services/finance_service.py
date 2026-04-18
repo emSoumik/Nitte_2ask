@@ -2,34 +2,52 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
+import re
 from statistics import mean
 from typing import Any
 
-from services.rag_service import retrieve_context, retrieve_document_context
 from services.audit_service import create_audit_event
+from services.llm_service import get_groq_answer
 from services.storage import fetch_all, fetch_one, insert_and_get_id, row_to_dict, rows_to_dicts
 
 
 CATEGORY_RULES = {
-    "rent": ["rent", "cowork", "office"],
-    "software": ["figma", "adobe", "aws", "hosting", "software", "subscription", "notion"],
-    "food": ["food", "zomato", "swiggy", "cafe"],
-    "travel": ["travel", "uber", "ola", "flight", "train"],
-    "tax": ["gst", "tax", "tds"],
-    "transfer": ["transfer", "upi", "neft", "imps"],
-    "equipment": ["laptop", "repair", "monitor", "device"],
-    "income": ["client payment", "invoice", "received", "deposit"],
+    "rent": ["rent", "cowork", "office", "wework", "indiqube", "rentberry", "nobroker"],
+    "software": [
+        "figma", "adobe", "aws", "hosting", "software", "subscription", "notion",
+        "slack", "github", "google cloud", "zoom", "miro", "loom", "stytch", 
+        "stripe", "lemonsqueezy", "shopify", "openai", "perplexity", "midjourney",
+        "canva", "trello", "jira", "datadog", "sentry", "vercel"
+    ],
+    "food": ["food", "zomato", "swiggy", "cafe", "starbucks", "restaurant", "blinkit", "zepto", "ubereats", "doordash"],
+    "travel": ["travel", "uber", "ola", "flight", "train", "indigo", "makemytrip", "rapido", "easemytrip", "blusmart"],
+    "tax": ["gst", "tax", "tds", "income tax", "itrv", "profession tax", "pf", "esi"],
+    "transfer": ["transfer", "upi", "neft", "imps", "wire", "rtgs", "cash", "payment to", "sent to"],
+    "equipment": ["laptop", "repair", "monitor", "device", "apple", "logitech", "dell", "it support", "croma", "reliance digital"],
+    "marketing": ["google ads", "meta ads", "facebook ads", "linkedin ads", "twitter ads", "mailchimp", "hubspot", "semrush"],
+    "income": ["client payment", "invoice", "received", "deposit", "payout", "upwork", "fiverr", "turing", "salary", "refund"],
 }
 
 
 def categorize_transaction(description: str, direction: str) -> tuple[str, float]:
     text = description.lower()
+    # High priority: Income detection
     if direction == "credit":
-        return "income", 0.98
+        if any(kw in text for kw in CATEGORY_RULES["income"]):
+            return "income", 0.98
+        return "other_inflow", 0.75
+        
+    # Expense categorization
     for category, keywords in CATEGORY_RULES.items():
+        if category == "income": continue
         if any(keyword in text for keyword in keywords):
-            return category, 0.88
-    return ("transfers" if direction == "credit" else "general_expense", 0.62)
+            return category, 0.92
+            
+    # Fallback to transfer if it looks like UPI/NEFT but no keyword matched
+    if "upi" in text or "neft" in text or "imps" in text:
+        return "transfer", 0.85
+        
+    return "general_expense", 0.55
 
 
 def store_transactions(user_id: int, document_id: int | None, raw_transactions: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -98,12 +116,18 @@ def recurring_expenses(limit: int = 5) -> list[dict[str, Any]]:
 
 def unusual_transactions(limit: int = 5) -> list[dict[str, Any]]:
     rows = list_transactions()
-    debit_amounts = [row["amount"] for row in rows if row["direction"] == "debit"]
-    baseline = mean(debit_amounts) if debit_amounts else 0
+    debit_rows = [row for row in rows if row["direction"] == "debit"]
+    if not debit_rows:
+        return []
+    
+    amounts = [row["amount"] for row in debit_rows]
+    avg = mean(amounts)
+    # Heuristic: Amount > 2.5x average and > 5000, or just very large > 50000
     unusual = [
-        row for row in rows
-        if row["direction"] == "debit" and row["amount"] > max(baseline * 1.8, 10000)
+        row for row in debit_rows
+        if (row["amount"] > avg * 2.5 and row["amount"] > 5000) or row["amount"] > 50000
     ]
+    unusual.sort(key=lambda x: x["amount"], reverse=True)
     return unusual[:limit]
 
 
@@ -119,31 +143,73 @@ def compute_gst_summary() -> dict[str, float]:
 
 
 def compute_health_score() -> dict[str, Any]:
-    totals = compute_totals()
+    txns = list_transactions()
     invoices = list_invoices()
-    income_rows = [row for row in list_transactions() if row["direction"] == "credit"]
+    
+    if not txns and not invoices:
+        return {
+            "score": 0, 
+            "status": "no_data", 
+            "factors": [
+                {"name": "Income regularity", "score": 0, "weight": 25, "explanation": "No income recorded yet."},
+                {"name": "Expense ratio", "score": 0, "weight": 20, "explanation": "No transaction data available."},
+                {"name": "Overdue payments", "score": 0, "weight": 20, "explanation": "No invoices created yet."},
+                {"name": "Cash buffer", "score": 0, "weight": 20, "explanation": "No balance data available."},
+                {"name": "Compliance readiness", "score": 0, "weight": 15, "explanation": "No documents parsed yet."}
+            ]
+        }
+
+    totals = compute_totals()
+    income_rows = [row for row in txns if row["direction"] == "credit"]
     overdue = [
         invoice for invoice in invoices
         if invoice["status"] != "paid" and date.fromisoformat(invoice["due_date"]) < date.today()
     ]
 
-    income_regularity = 85 if len(income_rows) >= 3 else 55
-    expense_ratio = 100 if totals["income"] == 0 else max(15, int(100 - min((totals["expense"] / max(totals["income"], 1)) * 100, 85)))
-    overdue_score = max(30, 100 - len(overdue) * 25)
-    cash_buffer = 90 if totals["savings_delta"] > 20000 else 65 if totals["savings_delta"] > 0 else 35
-    gst = compute_gst_summary()
-    compliance_readiness = 88 if gst["estimated_gst_liability"] < max(totals["income"] * 0.2, 1) else 62
+    # 1. Income Regularity: Confidence interval based on frequency (3+ is baseline for stability)
+    income_count = len(income_rows)
+    income_regularity = min(100, income_count * 25) if income_count > 0 else 0
+    
+    # 2. Expense Ratio: Efficient use of capital. 0.3-0.5 is optimal for freelancers.
+    ratio = totals["expense"] / max(totals["income"], 1)
+    if totals["income"] == 0:
+        expense_ratio = 0 if totals["expense"] > 0 else 100
+    else:
+        # Penalize low margin progressively
+        expense_ratio = max(0, int(100 - (ratio * 100)))
+
+    # 3. Overdue Payments: Direct impact on liquid health
+    invoice_count = len(invoices)
+    if invoice_count == 0:
+        overdue_score = 100 # No invoices = no overdue debt
+    else:
+        overdue_score = max(0, 100 - (len(overdue) * 30))
+
+    # 4. Cash Buffer: Survival days assuming current burn
+    avg_burn = totals["expense"] / max(len(txns), 1) * 30 if txns else 0
+    buffer = totals["savings_delta"]
+    if avg_burn > 0:
+        survival_days = buffer / (avg_burn / 30)
+        cash_buffer = min(100, int((survival_days / 90) * 100)) # 90 days is 100 score
+    else:
+        cash_buffer = 100 if buffer > 0 else 0
+
+    # 5. Compliance: Documentation density
+    docs = fetch_all("SELECT count(*) as count FROM uploaded_documents")
+    doc_count = docs[0]["count"] if docs else 0
+    compliance_readiness = min(100, doc_count * 20)
 
     factors = [
-        {"name": "Income regularity", "score": income_regularity, "weight": 25, "explanation": "Repeated client inflows improve stability."},
-        {"name": "Expense ratio", "score": expense_ratio, "weight": 20, "explanation": "Lower expense load preserves freelancer margin."},
-        {"name": "Overdue payments", "score": overdue_score, "weight": 20, "explanation": "Outstanding invoices reduce collection confidence."},
-        {"name": "Cash buffer", "score": cash_buffer, "weight": 20, "explanation": "Positive savings delta strengthens 30-day resilience."},
-        {"name": "Compliance readiness", "score": compliance_readiness, "weight": 15, "explanation": "GST visibility and proof records support trust."},
+        {"name": "Income regularity", "score": income_regularity, "weight": 25, "explanation": f"Based on {income_count} credit events."},
+        {"name": "Expense ratio", "score": expense_ratio, "weight": 20, "explanation": f"{int(ratio*100)}% burn rate observed."},
+        {"name": "Overdue payments", "score": overdue_score, "weight": 20, "explanation": f"{len(overdue)} late invoices."},
+        {"name": "Cash buffer", "score": cash_buffer, "weight": 20, "explanation": "Projected liquidity runway."},
+        {"name": "Compliance readiness", "score": compliance_readiness, "weight": 15, "explanation": f"{doc_count} source documents verified."},
     ]
+    
     weighted = sum(item["score"] * item["weight"] for item in factors) / 100
     score = int(round(weighted))
-    status = "strong" if score >= 75 else "watch" if score >= 55 else "at_risk"
+    status = "strong" if score >= 75 else "watch" if score >= 45 else "at_risk"
     return {"score": score, "status": status, "factors": factors}
 
 
@@ -235,18 +301,72 @@ def refresh_insights() -> list[dict[str, Any]]:
     return insights
 
 
-def ask_cfo(question: str) -> dict[str, Any]:
-    q = question.lower()
-    totals = compute_totals()
+def _question_tokens(question: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", question.lower()))
+
+
+def _build_financial_snapshot() -> dict[str, Any]:
+    transactions = list_transactions()
     invoices = list_invoices()
+    totals = compute_totals()
+    gst = compute_gst_summary()
+    forecast = forecast_30_days()
     overdue = [
         invoice for invoice in invoices
         if invoice["status"] != "paid" and date.fromisoformat(invoice["due_date"]) < date.today()
     ]
-    gst = compute_gst_summary()
-    forecast = forecast_30_days()
+
+    category_totals = Counter()
+    for row in transactions:
+        if row["direction"] == "debit":
+            category_totals[row["category"]] += row["amount"]
+
+    return {
+        "totals": totals,
+        "gst": gst,
+        "forecast": forecast,
+        "overdue": overdue,
+        "top_expense_categories": [
+            f"{category.title()}: Rs {amount:,.2f}"
+            for category, amount in category_totals.most_common(3)
+        ],
+    }
+
+
+def _base_response(answer: str, why: str, supporting_items: list[str], sources: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    return {
+        "answer": answer,
+        "why": why,
+        "supporting_items": supporting_items[:4],
+        "sources": sources or [],
+    }
+
+
+def _keyword_intent(question: str) -> str:
+    tokens = _question_tokens(question)
+    q = question.lower()
+    if {"gst", "tax"}.intersection(tokens):
+        return "gst"
+    if {"late", "overdue", "follow", "followup", "follow-up", "owe", "owed", "owing", "collections"}.intersection(tokens) or "who owes" in q:
+        return "collections"
+    if {"runway", "cashflow", "cash", "forecast", "balance"}.intersection(tokens) or "cash flow" in q:
+        return "forecast"
+    if {"proof", "verify", "verification", "hash", "audit"}.intersection(tokens):
+        return "trust"
+    if {"expense", "expenses", "spend", "spending", "category", "categories"}.intersection(tokens):
+        return "expenses"
+    return "general"
+
+
+def ask_cfo(question: str) -> dict[str, Any]:
+    from services.rag_service import build_expert_context_summary, retrieve_context, retrieve_document_context
+    from services.llm_service import get_groq_answer
+
+    # Stage 1: Vector search over uploaded PDFs/CSVs
     document_retrieved = retrieve_document_context(question, top_k=4)
+    # Stage 2: Fallback to ledger context (transactions, invoices, proofs) if no docs
     retrieved = document_retrieved or retrieve_context(question, top_k=5)
+
     sources = [
         {
             "source_type": item.source_type,
@@ -266,56 +386,105 @@ def ask_cfo(question: str) -> dict[str, Any]:
         else "The answer is grounded in the current ledger, invoice, and proof context."
     )
 
-    if "gst" in q:
-        response = {
-            "answer": f"Your estimated GST liability from open invoices is about Rs {gst['estimated_gst_liability']:.0f}.",
-            "why": f"This comes from GST amounts on current invoice records. {document_context_note}",
-            "supporting_items": [f"Taxable invoice value: Rs {gst['taxable_value']:.0f}", f"Open GST payable: Rs {gst['estimated_gst_liability']:.0f}", *supporting_from_context],
-            "sources": sources,
-        }
-        create_audit_event(1, "cfo_query", "latest", "cfo_question_answered", {"question": question, "mode": "gst"})
+    # Build dense context: financial summary + retrieved chunks
+    llm_context = "\n\n".join(
+        [
+            build_expert_context_summary(),
+            "## RETRIEVED EVIDENCE",
+            *[f"- [{item.source_label}] {item.excerpt[:220]}" for item in retrieved[:6]],
+        ]
+    )
+
+    print("\n" + "="*50)
+    print("RAG CONTEXT FOR:", question)
+    print("="*50)
+    print(llm_context[:1000], "...")
+    print("="*50 + "\n")
+
+    # Use get_groq_answer — it has JSON enforcement and strict no-hallucination rules
+    groq_response = get_groq_answer(question, llm_context)
+
+    if groq_response and groq_response.get("answer"):
+        response = _base_response(
+            answer=groq_response.get("answer", "undefined or not available in document"),
+            why=groq_response.get("why", f"Groq reasoning grounded in retrieved evidence. {document_context_note}"),
+            supporting_items=groq_response.get("supporting_items", supporting_from_context),
+            sources=sources,
+        )
+        create_audit_event(1, "cfo_query", "latest", "cfo_question_answered", {"question": question, "mode": "groq_llm"})
         return response
-    if "late" in q or "overdue" in q or "follow up" in q:
-        names = [invoice["client_name"] for invoice in overdue] or ["No client is currently overdue"]
-        overdue_support = [f"{invoice['invoice_number']} overdue by {(date.today() - date.fromisoformat(invoice['due_date'])).days} day(s)" for invoice in overdue]
-        response = {
-            "answer": "Clients needing follow-up: " + ", ".join(names),
-            "why": f"The overdue list is driven directly by invoice due dates. {document_context_note}",
-            "supporting_items": overdue_support + supporting_from_context if overdue_support else ["All invoice due dates are current.", *supporting_from_context],
-            "sources": sources,
-        }
-        create_audit_event(1, "cfo_query", "latest", "cfo_question_answered", {"question": question, "mode": "collections"})
-        return response
-    if "runway" in q or "cash flow" in q:
-        response = {
-            "answer": f"Projected 30-day balance is Rs {forecast['projected_30_day_balance']:.0f}.",
-            "why": f"The forecast uses current net cash delta and open invoice recovery assumptions. {document_context_note}",
-            "supporting_items": [forecast["warning"] or "No immediate negative cash warning.", f"Current balance estimate: Rs {forecast['current_balance_estimate']:.0f}", *supporting_from_context],
-            "sources": sources,
-        }
-        create_audit_event(1, "cfo_query", "latest", "cfo_question_answered", {"question": question, "mode": "forecast"})
-        return response
-    if "proof" in q or "verify" in q or "hash" in q or "audit" in q:
-        response = {
-            "answer": "Your trust layer is active: anchored proof records and audit events are available for invoices and proof-backed documents.",
-            "why": f"This answer is grounded in retrieved proof, invoice, and audit context. {document_context_note}",
-            "supporting_items": supporting_from_context or ["Proof and audit context is available after invoice generation or verified uploads."],
-            "sources": sources,
-        }
-        create_audit_event(1, "cfo_query", "latest", "cfo_question_answered", {"question": question, "mode": "trust"})
-        return response
-    response = {
-        "answer": f"Total income is Rs {totals['income']:.0f}, total expense is Rs {totals['expense']:.0f}, and savings delta is Rs {totals['savings_delta']:.0f}.",
-        "why": f"This answer comes from parsed transactions, invoice records, and retrieved context snippets. {document_context_note}",
-        "supporting_items": [
-            f"Overdue invoices: {len(overdue)}",
-            f"Estimated GST liability: Rs {gst['estimated_gst_liability']:.0f}",
-            *supporting_from_context,
-        ],
-        "sources": sources,
-    }
-    create_audit_event(1, "cfo_query", "latest", "cfo_question_answered", {"question": question, "mode": "general"})
+
+    # Graceful fallback: at least show the retrieved context
+    fallback_answer = (
+        "I retrieved the following evidence from your documents, but the AI reasoning engine is currently offline. "
+        "Please configure your GROQ_API_KEY to enable intelligent answers.\n\n"
+        + "\n".join(f"- **{s['source_label']}**: {s['excerpt']}" for s in sources[:4])
+        if sources else
+        "No relevant content found in your uploaded documents or ledger for this question."
+    )
+    response = _base_response(
+        answer=fallback_answer,
+        why="AI generation unavailable — showing raw retrieved evidence. Set GROQ_API_KEY in your .env to enable CFO reasoning.",
+        supporting_items=supporting_from_context,
+        sources=sources,
+    )
+    create_audit_event(1, "cfo_query", "latest", "cfo_question_answered", {"question": question, "mode": "retrieval_only"})
     return response
+
+
+def compute_tax_planning() -> dict[str, Any]:
+    user = row_to_dict(fetch_one("SELECT * FROM users WHERE id = ?", (1,))) or {}
+    is_gst = bool(user.get("gst_registered"))
+    ledger_totals = compute_totals()
+    gst_summary = compute_gst_summary()
+    
+    # Calculate nearest GST quarter
+    today = date.today()
+    q_end_month = ((today.month - 1) // 3 + 1) * 3
+    q_end_date = date(today.year, q_end_month, 1) + timedelta(days=32)
+    q_end_date = q_end_date.replace(day=1) - timedelta(days=1)
+    gst_deadline = q_end_date + timedelta(days=20) # Usually 20th of next month
+    
+    # Income Tax Estimate (Very rough heuristic for freelancers)
+    annual_income_est = ledger_totals["income"] * (12 / max(today.month, 1))
+    tax_milestone = date(today.year if today.month < 3 else today.year + 1, 3, 31)
+    
+    deadlines = [
+        {
+            "id": "gst_filing",
+            "title": "GST Quarterly Filing (GSTR-1/3B)",
+            "date": gst_deadline.isoformat(),
+            "status": "active" if is_gst else "not_applicable",
+            "est_liability": gst_summary["estimated_gst_liability"],
+            "type": "compliance",
+            "priority": "high" if is_gst else "low"
+        },
+        {
+            "id": "advance_tax",
+            "title": "Advance Tax Installment",
+            "date": date(today.year, 6, 15).isoformat() if today.month < 6 else date(today.year, 9, 15).isoformat(),
+            "status": "pending",
+            "est_liability": annual_income_est * 0.15,
+            "type": "tax",
+            "priority": "medium"
+        },
+        {
+            "id": "income_tax",
+            "title": "Annual Income Tax Filing",
+            "date": date(today.year + 1 if today.month > 7 else today.year, 7, 31).isoformat(),
+            "status": "pending",
+            "est_liability": annual_income_est * 0.25,
+            "type": "tax",
+            "priority": "high"
+        }
+    ]
+    
+    return {
+        "deadlines": deadlines,
+        "is_gst_registered": is_gst,
+        "fiscal_year_ends": tax_milestone.isoformat(),
+        "planning_summary": f"Based on your profile, you have {len([d for d in deadlines if d['priority'] == 'high'])} critical compliance deadlines approaching."
+    }
 
 
 def _insight(insight_type: str, title: str, explanation: str, priority: str, why_it_matters: str) -> dict[str, Any]:

@@ -8,3 +8,7 @@ numpy
 python-dotenv
 passlib[bcrypt]
 python-jose[cryptography]
+groq
+lancedb
+pandas
+requests

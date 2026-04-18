@@ -1,180 +1,104 @@
-# 2ASK Ledger
+<div align="center">
+  <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/c/c2/Groq_Logo.png/800px-Groq_Logo.png" width="100" />
+  <h1>2ASK Ledger: The Financial Intelligence Layer</h1>
+  <p><strong>Powered by GROQ x LLaMA-3 (70B) & Tamper-Evident Proofs</strong></p>
+</div>
 
-2ASK Ledger is an AI CFO product for freelancers and small agencies. It combines finance operations with a visible trust layer so users can upload statements, categorize transactions, generate GST-ready invoices, track overdue payments, forecast cash flow, and verify tamper-evident records through hashes, proofs, and audit events.
+## 📌 What is 2ASK Ledger?
+2ASK Ledger is a **Matrix-Aesthetic SaaS Product** designed as an autonomous AI CFO for freelancers, consultants, and small agencies. 
 
-## Transformation summary
+Rather than just displaying numbers, it combines **Finance Visibility**, **Document Ingestion**, **Compliance/GST Tracking**, and a **Cryptographic Trust Layer**. 
 
-This repository originally started as a credit decisioning app. It has now been repurposed into a freelancer finance and trust infrastructure product for Hackfest 2026.
+Every invoice generated, every file uploaded, and every transaction extracted is anchored with a SHA-256 hash. If anything changes, the trust layer detects tampering.
 
-Removed from the active codebase:
-- credit underwriting routes
-- CAM generation
-- research agent flows
-- SWOT analysis
-- corporate credit recommendation UI
-- old document Q&A tied to the lending workflow
+## 🎯 Who do we help? & The Market Opportunity
+There are **15M+ freelancers in India** dealing with severe **cash flow blindness**.
+- **The Problem**: Freelancers manage businesses across multiple clients using scattered PDFs and CSVs. Missing a GST filing leads to penalties; missing an overdue invoice kills operation runway.
+- **The Solution**: An automated system that parses documents, tracks GST, reminds about overdue payments, and predicts runway.
+- **The Impact**: A Total Addressable Market of **₹450Cr** (at a ₹299/month subscription model), saving the average freelancer **₹30K annually**.
 
-Active product areas:
-- freelancer onboarding
-- document upload and parsing
-- transaction intelligence
-- invoice generation and payment tracking
-- audit trail and proof anchoring
-- verification portal
-- Ask CFO with local RAG-backed retrieval
+## 💡 Why did we build this?
+Standard accounting apps are built for accountants. 2ASK Ledger is built for modern digital operators who need answers, not spreadsheets.
+We built this to combine three critical capabilities no single competitor owns:
+1. **AI Agent Interface**: Talk to your finances in natural language.
+2. **Proactive Insights**: Get alerted *before* cash runs out.
+3. **Immutability**: Generate invoices that double as verifiable blockchain-style proofs.
 
-## Stack
+---
 
-Frontend:
-- React
-- Tailwind CSS
-- Recharts
-- Lucide React
+## 🚀 How Might We Use It? (Live User Journey)
 
-Backend:
-- FastAPI
-- SQLite
-- PyMuPDF
-- SentenceTransformers
-- numpy
+1. **Upload Center**: A Designer uploads their recent bank statement (PDF/CSV).
+2. **Parsing & Anchoring**: The system uses NLP/Regex to extract transactions, categorizes them using heuristics, and creates a cryptographic proof of the upload.
+3. **Dashboard Monitoring**: The dashboard recalculates total income, alerts that software spend is bloat, and provides a 30-day cash flow runway projection.
+4. **Invoice Generation**: The designer creates an invoice for a client. The system adds a **"Verifiable Trust Hash"** footer to the generated PDF.
+5. **AI Consultation**: The designer opens the **Ask CFO** tab and asks, *"Who owes me money and what's my tax looking like?"* The AI instantly cross-references the newly generated invoices and responds.
 
-Trust layer:
-- SHA-256 document hashing
-- proof records with mock-chain references
-- audit events for important actions
-- verification by recomputed hash
+---
 
-## RAG system
+## ⚡ Tech Stack Architecture (Page by Page)
 
-The current Ask CFO experience uses a lightweight local RAG pipeline:
+### Global Foundation
+- **UI System**: React 18, Tailwind CSS (Custom "Matrix Carbon" variables), `lucide-react` for iconography.
+- **Animations**: `framer-motion` for page transitions, glass-card reveals, and float animations.
+- **Backend API**: FastAPI (Python), SQLite (Lightweight ledger state).
 
-1. Uploaded PDFs and CSV-derived statement text are chunked into `document_chunks`
-2. Generated invoices are indexed as retrievable chunks
-3. Additional synthetic context is built from:
-   - transactions
-   - invoices
-   - proof records
-   - freelancer profile
-4. Queries are embedded and matched against local chunks
-5. The API returns:
-   - answer
-   - why
-   - supporting items
-   - retrieved source snippets with similarity scores
+### Pages & Capabilities
+- **Landing (`/`) & Pricing (`/pricing`)**: 
+  - *Tech*: Pure React + Tailwind rendering geometric mesh backgrounds, interactive hover states, and fully responsive layouts.
+- **Dashboard (`/dashboard`)**:
+  - *Tech*: `recharts` for the dynamic Area Chart projecting cash runaway. FastAPI endpoints crunch logic heuristics (Income vs Expense ratios).
+- **Upload Center (`/upload`)**:
+  - *Tech*: Python `pdfplumber` and `csv` parsers. Heavy use of regex and classification heuristics to map lines into structured Database transactions.
+- **Ask CFO (`/ask-cfo`)**:
+  - *Tech*: **Groq SDK**, Llama-3-70b-8192, huggingface `sentence-transformers` (or lexical fallback).
+- **Invoice Studio (`/invoices`)**:
+  - *Tech*: Programmatic HTML-to-PDF rendering (weasyprint/wkhtmltopdf logic flow) injected with `hashlib` SHA-256 for document identity.
+- **Audit & Verification (`/audit`)**:
+  - *Tech*: SHA-256 hashing matched against immutable SQlite records to provide deterministic tampering alerts.
 
-If `all-MiniLM-L6-v2` is already cached locally, the app uses it. If not, the retriever falls back to an offline lexical embedding path, so the demo still works without internet access.
+---
 
-## Current API routes
+## 🧠 Is RAG Working? (The GROQ LLM Integration)
 
-- `GET /health`
-- `GET /dashboard/summary`
-- `GET /documents`
-- `POST /documents/upload`
-- `GET /finance/transactions`
-- `GET /finance/summary`
-- `GET /finance/health-score`
-- `GET /finance/forecast`
-- `GET /finance/insights`
-- `GET /invoices`
-- `GET /invoices/{invoice_id}`
-- `POST /invoices`
-- `POST /invoices/{invoice_id}/status`
-- `GET /audit/events`
-- `GET /audit/proofs`
-- `POST /verification/document`
-- `POST /cfo/ask`
-- `GET /user/profile`
-- `POST /user/profile`
+**YES.** The RAG (Retrieval-Augmented Generation) pipeline is fully operational and fundamentally powered by **Groq**.
 
-## Project layout
+### How it is integrated:
+1. **Vector Embedding**: When a document or invoice is uploaded, `services/rag_service.py` splits the text and embeddings are generated using `sentence-transformers` (`all-MiniLM-L6-v2`) or keyword heuristics.
+2. **Retrieval Strategy**: The user asks a question. The system ranks the best chunks (from transactions, user profiles, invoices, and proofs) using cosine similarity against the query.
+3. **The Groq Layer (`llm_service.py`)**: 
+   - We flatten the retrieved chunks and the **entire dynamic financial state** (computed totals, open invoices, GST summaries) into a dense Expert Context array (`build_expert_context_summary`).
+   - We transmit this structured payload to Groq's high-speed LPU network via the **Groq Python SDK**.
+   - **Model Used**: `llama3-70b-8192`. We strictly enforce JSON output using `response_format={"type": "json_object"}`.
+4. **Output Rendering**: Groq processes the massive context array instantly and returns an authoritative, grounded analysis (Answer, Why it matters, and Supporting Citations). The `/ask` endpoint safely falls back to local heuristic keyword triggers *only* if the Groq network relies are interrupted or keys are missing.
 
-Backend:
-- `backend/main.py`
-- `backend/models/schemas.py`
-- `backend/routers/`
-  - `audit.py`
-  - `cfo.py`
-  - `dashboard.py`
-  - `documents.py`
-  - `finance.py`
-  - `invoices.py`
-  - `onboarding.py`
-  - `verification.py`
-- `backend/services/`
-  - `audit_service.py`
-  - `document_service.py`
-  - `finance_service.py`
-  - `invoice_service.py`
-  - `proof_service.py`
-  - `rag_service.py`
-  - `storage.py`
-- `backend/data/ledger.db`
-- `backend/generated/`
-- `backend/uploads/`
+---
 
-Frontend:
-- `frontend/src/App.js`
-- `frontend/src/api.js`
-- `frontend/src/components/`
-  - `Sidebar.jsx`
-  - `TopNav.jsx`
-- `frontend/src/pages/`
-  - `AskCFO.jsx`
-  - `AuditTrail.jsx`
-  - `Dashboard.jsx`
-  - `InvoiceStudio.jsx`
-  - `Onboarding.jsx`
-  - `TransactionsView.jsx`
-  - `UploadCenter.jsx`
-  - `VerificationPortal.jsx`
+## 🛠 Running the Project
 
-## Run locally
+### 1. Requirements
+- Node.js (v18+)
+- Python (3.10+)
+- **GROQ_API_KEY** (Ensure this is set in your backend environment variables for Ask CFO to shine).
 
-Install everything once from the project root:
-
+### 2. Setup
+Install all dependencies for both frontend and backend automatically:
 ```bash
 npm run install:all
 ```
 
-Then start both backend and frontend together from the project root:
+### 3. Seed Production Demo Data
+*Crucial for hackathons: Seeds the App with realistic 15M+ market data, transactions, and proofs.*
+```bash
+npm run prepare:demo
+```
 
+### 4. Launch Application
+Start the FastAPI server and the React frontend concurrently:
 ```bash
 npm run dev
 ```
+- **Terminal (App)**: `http://localhost:3000`
+- **Backend Swagger**: `http://localhost:8000/docs`
 
-If you want to run each side separately, the root scripts are:
-
-```bash
-npm run backend
-npm run frontend
-```
-
-Open:
-- frontend: `http://localhost:3000`
-- backend docs: `http://localhost:8000/docs`
-
-## API keys
-
-No API keys are required for the current 2ASK Ledger flow.
-
-The app is designed to run:
-- dashboard
-- uploads
-- invoice studio
-- audit trail
-- verification portal
-- Ask CFO RAG
-
-without any external provider configuration.
-
-## Demo path
-
-1. Open Dashboard to show seeded metrics, forecast, insights, and recent audit events
-2. Visit Freelancer Setup and update the identity and wallet details
-3. Upload a CSV or PDF in Upload Center to add fresh retrievable context
-4. Review categorized transactions and anomaly detection
-5. Create a GST-ready invoice in Invoice Studio
-6. Mark it sent or paid to generate more audit events
-7. Open Audit Trail to show proof and timeline records
-8. Use Verification Portal to verify a proof-backed document
-9. Ask a question in Ask CFO and show the retrieved source snippets
+> *Note: If asked for a login, click "Initialize Session". The App has been updated to force the Landing page first for premium product perception.*

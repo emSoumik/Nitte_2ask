@@ -24,7 +24,7 @@ const Signup = ({ setAuth }) => {
       localStorage.setItem('token', data.access_token);
       localStorage.setItem('user', JSON.stringify(data.user));
       setAuth(true);
-      navigate('/');
+      navigate('/dashboard');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -33,16 +33,20 @@ const Signup = ({ setAuth }) => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-6 bg-[#0a0a0c] relative overflow-hidden">
-      <div className="absolute top-[-10%] right-[-10%] w-[40%] h-[40%] bg-purple-900/20 rounded-full blur-[120px]" />
-      <div className="absolute bottom-[-10%] left-[-10%] w-[40%] h-[40%] bg-red-900/10 rounded-full blur-[120px]" />
+    <div className="min-h-screen flex items-center justify-center p-6 bg-mesh relative overflow-hidden">
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[60%] h-[60%] bg-[var(--accent-primary)]/5 rounded-full blur-[150px]" />
 
-      <div className="glass-card w-full max-w-xl p-10 relative z-10 animate-reveal">
+      <div className="glass-card w-full max-w-xl p-10 relative z-10 animate-reveal shadow-[0_0_30px_rgba(0,255,95,0.05)] border-white/5">
         <div className="text-center mb-10">
-          <h1 className="text-4xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-red-500 mb-2">
+          <div className="flex justify-center mb-6">
+             <div className="w-12 h-12 rounded-xl bg-[var(--accent-primary)] flex items-center justify-center">
+                 <User className="text-black w-6 h-6 fill-current" />
+             </div>
+          </div>
+          <h1 className="text-3xl font-black neon-text uppercase tracking-tight mb-2">
             Join 2ASK Ledger
           </h1>
-          <p className="text-gray-400">Start your journey to verifiable financial freedom</p>
+          <p className="text-[var(--text-secondary)]">Start your journey to verifiable financial freedom</p>
         </div>
 
         {error && (
@@ -53,13 +57,13 @@ const Signup = ({ setAuth }) => {
 
         <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-2">
-            <label className="text-sm font-medium text-gray-300 ml-1">Full Name</label>
+            <label className="text-[12px] font-bold text-[var(--text-secondary)] uppercase tracking-widest ml-1">Full Name</label>
             <div className="relative">
-              <User className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+              <User className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--text-secondary)]" />
               <input
                 type="text"
                 required
-                className="w-full bg-white/5 border border-white/10 rounded-xl py-3 pl-12 pr-4 text-white focus:outline-none focus:border-purple-500/50 transition-all"
+                className="w-full bg-white/5 border border-white/10 rounded-xl py-3 pl-12 pr-4 text-white focus:outline-none focus:border-[var(--accent-primary)] transition-all"
                 placeholder="Aarav Menon"
                 value={formData.name}
                 onChange={(e) => setFormData({...formData, name: e.target.value})}
@@ -68,14 +72,14 @@ const Signup = ({ setAuth }) => {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium text-gray-300 ml-1">Email Address</label>
+            <label className="text-[12px] font-bold text-[var(--text-secondary)] uppercase tracking-widest ml-1">Email Address</label>
             <div className="relative">
-              <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+              <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--text-secondary)]" />
               <input
                 type="email"
                 required
-                className="w-full bg-white/5 border border-white/10 rounded-xl py-3 pl-12 pr-4 text-white focus:outline-none focus:border-purple-500/50 transition-all"
-                placeholder="name@company.com"
+                className="w-full bg-white/5 border border-white/10 rounded-xl py-3 pl-12 pr-4 text-white focus:outline-none focus:border-[var(--accent-primary)] transition-all"
+                placeholder="identity@2ask.demo"
                 value={formData.email}
                 onChange={(e) => setFormData({...formData, email: e.target.value})}
               />
@@ -83,13 +87,13 @@ const Signup = ({ setAuth }) => {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium text-gray-300 ml-1">Profession</label>
+            <label className="text-[12px] font-bold text-[var(--text-secondary)] uppercase tracking-widest ml-1">Profession</label>
             <div className="relative">
-              <Briefcase className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+              <Briefcase className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--text-secondary)]" />
               <input
                 type="text"
                 required
-                className="w-full bg-white/5 border border-white/10 rounded-xl py-3 pl-12 pr-4 text-white focus:outline-none focus:border-purple-500/50 transition-all"
+                className="w-full bg-white/5 border border-white/10 rounded-xl py-3 pl-12 pr-4 text-white focus:outline-none focus:border-[var(--accent-primary)] transition-all"
                 placeholder="UI Designer"
                 value={formData.profession}
                 onChange={(e) => setFormData({...formData, profession: e.target.value})}
@@ -98,13 +102,13 @@ const Signup = ({ setAuth }) => {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium text-gray-300 ml-1">Password</label>
+            <label className="text-[12px] font-bold text-[var(--text-secondary)] uppercase tracking-widest ml-1">Password</label>
             <div className="relative">
-              <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+              <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--text-secondary)]" />
               <input
                 type="password"
                 required
-                className="w-full bg-white/5 border border-white/10 rounded-xl py-3 pl-12 pr-4 text-white focus:outline-none focus:border-purple-500/50 transition-all"
+                className="w-full bg-white/5 border border-white/10 rounded-xl py-3 pl-12 pr-4 text-white focus:outline-none focus:border-[var(--accent-primary)] transition-all"
                 placeholder="••••••••"
                 value={formData.password}
                 onChange={(e) => setFormData({...formData, password: e.target.value})}
@@ -116,28 +120,28 @@ const Signup = ({ setAuth }) => {
             <input
               type="checkbox"
               id="gst"
-              className="w-5 h-5 rounded border-white/10 bg-white/5 accent-purple-500"
+              className="w-5 h-5 rounded border-white/10 bg-white/5 accent-[var(--accent-primary)]"
               checked={formData.gst_registered}
               onChange={(e) => setFormData({...formData, gst_registered: e.target.checked})}
             />
-            <label htmlFor="gst" className="text-sm text-gray-400 font-medium cursor-pointer">
+            <label htmlFor="gst" className="text-sm text-[var(--text-secondary)] font-medium cursor-pointer">
               I am GST registered
             </label>
           </div>
 
           <button
             disabled={loading}
-            className="md:col-span-2 btn-primary py-4 flex items-center justify-center gap-2 text-lg group mt-2"
+            className="md:col-span-2 neon-button py-4 flex items-center justify-center gap-2 group mt-2 w-full"
           >
-            {loading ? 'Creating Account...' : 'Create Account'}
+            {loading ? 'Initializing...' : 'Register Node'}
             <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
           </button>
         </form>
 
-        <div className="mt-8 text-center text-gray-400 text-sm">
-          Already have an account?{' '}
-          <Link to="/login" className="text-purple-400 hover:text-purple-300 font-medium transition-colors">
-            Sign In
+        <div className="mt-8 text-center text-[var(--text-secondary)] text-sm">
+          Node already registered?{' '}
+          <Link to="/login" className="text-[var(--accent-primary)] hover:underline font-bold transition-colors">
+            Authorize Session
           </Link>
         </div>
       </div>

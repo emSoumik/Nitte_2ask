@@ -2,12 +2,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
+from functools import lru_cache
 import re
 from typing import Any
 
 import numpy as np
 
 from services.storage import bulk_insert, execute, fetch_all, initialize_database, rows_to_dicts
+from services.vector_store_service import upsert_chunks, search_similar, is_document_indexed, mark_indexed
+from services.redaction_service import redact_sensitive
 
 _embedding_model = None
 
@@ -68,10 +71,17 @@ def _chunk_text(text: str, max_words: int = 90, overlap: int = 15) -> list[str]:
 
 def index_document_text(document_id: int, source_label: str, text: str, source_type: str = "uploaded_document") -> None:
     initialize_database()
-    execute("DELETE FROM document_chunks WHERE document_id = ? AND source_type = ?", (document_id, source_type))
-    chunks = _chunk_text(text)
+    
+    # 1. Redact text
+    redacted_text, redactions = redact_sensitive(text)
+    
+    # 2. Chunk text
+    chunks = _chunk_text(redacted_text)
     if not chunks:
         return
+        
+    # 3. Store legacy chunks
+    execute("DELETE FROM document_chunks WHERE document_id = ? AND source_type = ?", (document_id, source_type))
     bulk_insert(
         """
         INSERT INTO document_chunks (document_id, source_type, source_label, chunk_text, created_at)
@@ -79,6 +89,26 @@ def index_document_text(document_id: int, source_label: str, text: str, source_t
         """,
         [(document_id, source_type, source_label, chunk) for chunk in chunks],
     )
+    
+    # 4. Embed chunks
+    embeddings = _embed_texts(chunks)
+    
+    # 5. Format for vector store
+    vector_chunks = []
+    for i, (chunk, emb) in enumerate(zip(chunks, embeddings)):
+        vector_chunks.append({
+            "chunk_id": f"{source_type}:{document_id}:{i}",
+            "vector": emb.tolist(),
+            "redacted_text": chunk,
+            "source_type": source_type,
+            "source_label": source_label,
+            "entity_type": "document",
+            "entity_id": str(document_id)
+        })
+        
+    # 6. Upsert to LanceDB
+    upsert_chunks(vector_chunks)
+    mark_indexed(str(document_id), "sentence_transformers", "v1")
 
 
 def _stored_document_candidates(prefer_financial_docs: bool = True) -> list[dict[str, Any]]:
@@ -96,6 +126,32 @@ def _stored_document_candidates(prefer_financial_docs: bool = True) -> list[dict
         if row["source_type"] in {"uploaded_document", "invoice_document"}
     ]
     return prioritized or base_rows
+
+
+def _document_cache_key(prefer_financial_docs: bool = True) -> tuple[int, int]:
+    total_row = fetch_all("SELECT COUNT(*) AS count, COALESCE(MAX(id), 0) AS max_id FROM document_chunks")[0]
+    return (int(total_row["count"]), int(total_row["max_id"]))
+
+
+def _ledger_cache_key() -> tuple[int, int, int, int]:
+    txn_row = fetch_all("SELECT COUNT(*) AS count, COALESCE(MAX(id), 0) AS max_id FROM transactions")[0]
+    invoice_row = fetch_all("SELECT COUNT(*) AS count, COALESCE(MAX(id), 0) AS max_id FROM invoices")[0]
+    return (
+        int(txn_row["count"]),
+        int(txn_row["max_id"]),
+        int(invoice_row["count"]),
+        int(invoice_row["max_id"]),
+    )
+
+
+@lru_cache(maxsize=4)
+def _cached_document_candidates(_: tuple[int, int], prefer_financial_docs: bool) -> tuple[dict[str, Any], ...]:
+    return tuple(_stored_document_candidates(prefer_financial_docs=prefer_financial_docs))
+
+
+@lru_cache(maxsize=4)
+def _cached_ledger_chunks(_: tuple[int, int, int, int]) -> tuple[dict[str, Any], ...]:
+    return tuple(build_ledger_context_chunks())
 
 
 def _rank_candidates(question: str, candidates: list[dict[str, Any]], top_k: int = 8) -> list[RetrievedChunk]:
@@ -251,7 +307,7 @@ def retrieve_context(question: str, top_k: int = 8) -> list[RetrievedChunk]:
     if len(document_results) >= top_k:
         return document_results[:top_k]
 
-    ledger_results = _rank_candidates(question, build_ledger_context_chunks(), top_k=top_k)
+    ledger_results = _rank_candidates(question, list(_cached_ledger_chunks(_ledger_cache_key())), top_k=top_k)
     seen = {
         (item.source_type, item.source_label, item.excerpt)
         for item in document_results
@@ -270,7 +326,30 @@ def retrieve_context(question: str, top_k: int = 8) -> list[RetrievedChunk]:
 
 def retrieve_document_context(question: str, top_k: int = 5) -> list[RetrievedChunk]:
     initialize_database()
-    candidates = _stored_document_candidates(prefer_financial_docs=True)
+    
+    # Redact question
+    redacted_q, _ = redact_sensitive(question)
+    
+    # Embed question
+    query_vec = _embed_texts([redacted_q])[0].tolist()
+    
+    # Search LanceDB
+    results = search_similar(query_vec, top_k=top_k)
+    
+    if results:
+        return [
+            RetrievedChunk(
+                source_type=res.get("source_type", "document"),
+                source_label=res.get("source_label", "Indexed Document"),
+                excerpt=res.get("redacted_text", ""),
+                score=1.0 - float(res.get("_distance", 0.0))  # Convert distance back to similarity roughly
+            )
+            for res in results
+            if res.get("redacted_text")
+        ]
+
+    # Fallback to legacy candidates if vector search is empty
+    candidates = list(_cached_document_candidates(_document_cache_key(), True))
     if not candidates:
         return []
 
@@ -316,3 +395,38 @@ def generate_actionable_insights(user_id: int) -> list[dict[str, Any]]:
         })
 
     return new_insights
+
+
+def build_expert_context_summary() -> str:
+    """Flattens the entire financial state into a high-density markdown block for LLM grounding."""
+    from services.finance_service import compute_totals, list_invoices, compute_gst_summary, recurring_expenses
+    
+    totals = compute_totals()
+    invoices = list_invoices()
+    gst = compute_gst_summary()
+    recurring = recurring_expenses(3)
+    
+    summary = [
+        "# FINANCIAL STATE SUMMARY",
+        f"Generated At: {date.today().isoformat()}",
+        "",
+        "## CORE METRICS",
+        f"- Total Income: Rs {totals['income']:.2f}",
+        f"- Total Expenses: Rs {totals['expense']:.2f}",
+        f"- Savings Delta: Rs {totals['savings_delta']:.2f}",
+        "",
+        "## TAX & COMPLIANCE",
+        f"- Estimated GST Liability: Rs {gst['estimated_gst_liability']:.2f}",
+        f"- Total Taxable Value: Rs {gst['taxable_value']:.2f}",
+        "",
+        "## RECURRING EXPENSE BUCKETS",
+    ]
+    for item in recurring:
+        summary.append(f"- {item['category'].title()}: Avg Rs {item['average_amount']:.2f} ({item['occurrences']} occurrences)")
+        
+    summary.append("")
+    summary.append("## INVOICE PIPELINE")
+    for inv in invoices[:5]:
+        summary.append(f"- {inv['invoice_number']} | {inv['client_name']} | Rs {inv['total_amount']:.2f} | Status: {inv['status']} | Due: {inv['due_date']}")
+        
+    return "\n".join(summary)

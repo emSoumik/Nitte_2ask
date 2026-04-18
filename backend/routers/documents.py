@@ -1,9 +1,10 @@
 from fastapi import APIRouter, File, UploadFile
 
 from models.schemas import UploadResponse
-from services.document_service import register_document
+from services.document_service import register_document, delete_document
 from services.finance_service import store_transactions
 from services.storage import fetch_all, rows_to_dicts
+from services.audit_service import create_audit_event
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
@@ -35,3 +36,8 @@ async def upload_document(file: UploadFile = File(...)):
         "proof_record": result["proof_record"],
         "ai_analysis": ai_analysis
     }
+@router.delete("/{doc_id}")
+def remove_document(doc_id: int):
+    delete_document(doc_id)
+    create_audit_event(1, "document", str(doc_id), "document_deleted", {})
+    return {"status": "success"}

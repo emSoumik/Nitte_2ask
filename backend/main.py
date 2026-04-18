@@ -1,14 +1,20 @@
+from dotenv import load_dotenv
+from pathlib import Path
+
+# Load .env as early as possible (before router imports)
+_HERE = Path(__file__).resolve().parent
+load_dotenv(_HERE / ".env")           # backend/.env (if present)
+load_dotenv(_HERE.parent / ".env")    # project root .env (primary)
+load_dotenv()                          # current working directory fallback
+
 import os
 from contextlib import asynccontextmanager
 
-from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from routers import auth, audit, cfo, dashboard, documents, finance, invoices, onboarding, verification
 from services.storage import initialize_database
-
-load_dotenv()
 
 
 @asynccontextmanager
@@ -32,6 +38,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+from fastapi.staticfiles import StaticFiles
+
 app.include_router(auth.router)
 app.include_router(onboarding.router)
 app.include_router(documents.router)
@@ -41,6 +49,10 @@ app.include_router(dashboard.router)
 app.include_router(audit.router)
 app.include_router(verification.router)
 app.include_router(cfo.router)
+
+# Serve static files
+app.mount("/generated", StaticFiles(directory="generated"), name="generated")
+app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 
 @app.get("/health", tags=["Health"])

@@ -19,7 +19,7 @@ const Login = ({ setAuth }) => {
       localStorage.setItem('token', data.access_token);
       localStorage.setItem('user', JSON.stringify(data.user));
       setAuth(true);
-      navigate('/');
+      navigate('/dashboard');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -28,17 +28,21 @@ const Login = ({ setAuth }) => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-6 bg-[#0a0a0c] relative overflow-hidden">
-      {/* Background Orbs */}
-      <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-purple-900/20 rounded-full blur-[120px]" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-red-900/10 rounded-full blur-[120px]" />
+    <div className="min-h-screen flex items-center justify-center p-6 bg-mesh relative overflow-hidden">
+      {/* Background Glow */}
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[60%] h-[60%] bg-[var(--accent-primary)]/5 rounded-full blur-[150px]" />
 
-      <div className="glass-card w-full max-w-md p-10 relative z-10 animate-reveal">
+      <div className="glass-card w-full max-w-md p-10 relative z-10 animate-reveal shadow-[0_0_30px_rgba(0,255,95,0.05)] border-white/5">
         <div className="text-center mb-10">
-          <h1 className="text-4xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-red-500 mb-2">
-            Welcome Back
+          <div className="flex justify-center mb-6">
+             <div className="w-12 h-12 rounded-xl bg-[var(--accent-primary)] flex items-center justify-center">
+                 <Lock className="text-black w-6 h-6 fill-current" />
+             </div>
+          </div>
+          <h1 className="text-3xl font-black neon-text uppercase tracking-tight mb-2">
+            Terminal Access
           </h1>
-          <p className="text-gray-400">Enter your credentials to access your CFO dashboard</p>
+          <p className="text-[var(--text-secondary)]">Verify identity to access your CFO ledger</p>
         </div>
 
         {error && (
@@ -49,14 +53,14 @@ const Login = ({ setAuth }) => {
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <div className="space-y-2">
-            <label className="text-sm font-medium text-gray-300 ml-1">Email Address</label>
+            <label className="text-[12px] font-bold text-[var(--text-secondary)] uppercase tracking-widest ml-1">Email Address</label>
             <div className="relative">
-              <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+              <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--text-secondary)]" />
               <input
                 type="email"
                 required
-                className="w-full bg-white/5 border border-white/10 rounded-xl py-4 pl-12 pr-4 text-white focus:outline-none focus:border-purple-500/50 transition-all"
-                placeholder="name@company.com"
+                className="w-full bg-white/5 border border-white/10 rounded-xl py-4 pl-12 pr-4 text-white focus:outline-none focus:border-[var(--accent-primary)] transition-all"
+                placeholder="identity@2ask.demo"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
@@ -64,13 +68,13 @@ const Login = ({ setAuth }) => {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium text-gray-300 ml-1">Password</label>
+            <label className="text-[12px] font-bold text-[var(--text-secondary)] uppercase tracking-widest ml-1">Password</label>
             <div className="relative">
-              <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+              <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--text-secondary)]" />
               <input
                 type="password"
                 required
-                className="w-full bg-white/5 border border-white/10 rounded-xl py-4 pl-12 pr-4 text-white focus:outline-none focus:border-purple-500/50 transition-all"
+                className="w-full bg-white/5 border border-white/10 rounded-xl py-4 pl-12 pr-4 text-white focus:outline-none focus:border-[var(--accent-primary)] transition-all"
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -80,17 +84,17 @@ const Login = ({ setAuth }) => {
 
           <button
             disabled={loading}
-            className="w-full btn-primary py-4 flex items-center justify-center gap-2 text-lg group"
+            className="w-full neon-button py-4 flex items-center justify-center gap-2 group mt-8"
           >
-            {loading ? 'Authenticating...' : 'Sign In'}
+            {loading ? 'Authenticating...' : 'Initialize Session'}
             <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
           </button>
         </form>
 
-        <div className="mt-8 text-center text-gray-400 text-sm">
-          Don't have an account?{' '}
-          <Link to="/signup" className="text-purple-400 hover:text-purple-300 font-medium transition-colors">
-            Create an account
+        <div className="mt-8 text-center text-[var(--text-secondary)] text-sm">
+          No active identity?{' '}
+          <Link to="/signup" className="text-[var(--accent-primary)] font-bold hover:underline transition-colors">
+            Register new node
           </Link>
         </div>
       </div>

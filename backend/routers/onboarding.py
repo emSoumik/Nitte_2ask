@@ -21,14 +21,22 @@ def update_profile(payload: UserProfileUpdate):
         execute(
             """
             UPDATE users
-            SET name = ?, email = ?, profession = ?, gst_registered = ?, preferred_currency = ?, wallet_address = ?
+            SET name = ?, email = ?, phone_number = ?, address = ?, profession = ?, 
+                gst_registered = ?, gst_number = ?, bank_name = ?, bank_account_number = ?, 
+                bank_ifsc = ?, preferred_currency = ?, wallet_address = ?
             WHERE id = 1
             """,
             (
                 payload.name,
                 payload.email,
+                payload.phone_number,
+                payload.address,
                 payload.profession,
                 int(payload.gst_registered),
+                payload.gst_number,
+                payload.bank_name,
+                payload.bank_account_number,
+                payload.bank_ifsc,
                 payload.preferred_currency,
                 payload.wallet_address,
             ),
@@ -36,15 +44,25 @@ def update_profile(payload: UserProfileUpdate):
     else:
         execute(
             """
-            INSERT INTO users (id, name, email, profession, gst_registered, preferred_currency, wallet_address, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO users (
+                id, name, email, phone_number, address, profession, gst_registered, 
+                gst_number, bank_name, bank_account_number, bank_ifsc, 
+                preferred_currency, wallet_address, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 1,
                 payload.name,
                 payload.email,
+                payload.phone_number,
+                payload.address,
                 payload.profession,
                 int(payload.gst_registered),
+                payload.gst_number,
+                payload.bank_name,
+                payload.bank_account_number,
+                payload.bank_ifsc,
                 payload.preferred_currency,
                 payload.wallet_address,
                 datetime.utcnow().isoformat(),

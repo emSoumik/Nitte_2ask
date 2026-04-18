@@ -11,9 +11,15 @@ from services.finance_service import (
     list_transactions,
     recurring_expenses,
     unusual_transactions,
+    compute_tax_planning,
 )
 
 router = APIRouter(prefix="/finance", tags=["Finance"])
+
+
+@router.get("/planning")
+def get_planning():
+    return compute_tax_planning()
 
 
 @router.get("/transactions")

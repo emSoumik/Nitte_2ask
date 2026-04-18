@@ -1,0 +1,14 @@
+{
+  "uploaded_document:34": {
+    "embedding_model": "sentence_transformers",
+    "redaction_version": "v1"
+  },
+  "uploaded_document:35": {
+    "embedding_model": "sentence_transformers",
+    "redaction_version": "v1"
+  },
+  "uploaded_document:20": {
+    "embedding_model": "sentence_transformers",
+    "redaction_version": "v1"
+  }
+}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import Sidebar from './components/Sidebar';
@@ -9,8 +9,11 @@ import InvoiceStudio from './pages/InvoiceStudio';
 import AuditTrail from './pages/AuditTrail';
 import AskCFO from './pages/AskCFO';
 import Onboarding from './pages/Onboarding';
+import Planning from './pages/Planning';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
+import Landing from './pages/Landing';
+import Pricing from './pages/Pricing';
 
 const PageWrapper = ({ children }) => (
   <motion.div
@@ -42,23 +45,27 @@ const AnimatedRoutes = ({ isAuthenticated, setIsAuthenticated }) => {
 
   return (
     <Routes location={location} key={location.pathname.split('/')[1]}>
+      <Route path="/" element={<Landing />} />
+      <Route path="/pricing" element={<Pricing />} />
+      
       <Route path="/login" element={
-        isAuthenticated ? <Navigate to="/" /> : <Login setAuth={setIsAuthenticated} />
+        isAuthenticated ? <Navigate to="/dashboard" /> : <Login setAuth={setIsAuthenticated} />
       } />
       <Route path="/signup" element={
-        isAuthenticated ? <Navigate to="/" /> : <Signup setAuth={setIsAuthenticated} />
+        isAuthenticated ? <Navigate to="/dashboard" /> : <Signup setAuth={setIsAuthenticated} />
       } />
       
-      <Route path="/" element={<ProtectedLayout><Dashboard /></ProtectedLayout>} />
-      <Route path="/uploads" element={<ProtectedLayout><UploadCenter /></ProtectedLayout>} />
+      <Route path="/dashboard" element={<ProtectedLayout><Dashboard /></ProtectedLayout>} />
+      <Route path="/upload" element={<ProtectedLayout><UploadCenter /></ProtectedLayout>} />
       <Route path="/transactions" element={<ProtectedLayout><TransactionsView /></ProtectedLayout>} />
       <Route path="/invoices" element={<ProtectedLayout><InvoiceStudio /></ProtectedLayout>} />
       <Route path="/audit" element={<ProtectedLayout><AuditTrail /></ProtectedLayout>} />
       <Route path="/ask-cfo" element={<ProtectedLayout><AskCFO /></ProtectedLayout>} />
+      <Route path="/planning" element={<ProtectedLayout><Planning /></ProtectedLayout>} />
       <Route path="/profile" element={<ProtectedLayout><Onboarding /></ProtectedLayout>} />
       
       {/* Legacy/Redirects */}
-      <Route path="/verification" element={<Navigate to="/uploads" replace />} />
+      <Route path="/verification" element={<Navigate to="/upload" replace />} />
     </Routes>
   );
 };

@@ -10,18 +10,29 @@ class UserProfile(BaseModel):
     id: int = 1
     name: str
     email: Optional[str] = None
+    phone_number: Optional[str] = None
+    address: Optional[str] = None
     profession: str
     gst_registered: bool
+    gst_number: Optional[str] = None
+    bank_name: Optional[str] = None
+    bank_account_number: Optional[str] = None
+    bank_ifsc: Optional[str] = None
     preferred_currency: str = "INR"
     wallet_address: Optional[str] = None
     created_at: datetime
 
-
 class UserProfileUpdate(BaseModel):
     name: str
     email: Optional[str] = None
+    phone_number: Optional[str] = None
+    address: Optional[str] = None
     profession: str
     gst_registered: bool
+    gst_number: Optional[str] = None
+    bank_name: Optional[str] = None
+    bank_account_number: Optional[str] = None
+    bank_ifsc: Optional[str] = None
     preferred_currency: str = "INR"
     wallet_address: Optional[str] = None
 
@@ -52,14 +63,24 @@ class TransactionRecord(BaseModel):
     created_at: datetime
 
 
+class InvoiceItem(BaseModel):
+    description: str
+    quantity: float
+    unit_price: float
+
 class InvoiceCreateRequest(BaseModel):
     client_name: str
     client_email: Optional[str] = None
+    recipient_address: Optional[str] = None
+    sender_address: Optional[str] = None
     issue_date: date
     due_date: date
+    items: List[InvoiceItem] = Field(default_factory=list)
     subtotal: float
     gst_percent: float = 18.0
     notes: Optional[str] = None
+    content_hash: Optional[str] = None
+    signature_base64: Optional[str] = None
 
 
 class InvoiceStatusUpdateRequest(BaseModel):
@@ -135,7 +156,7 @@ class HealthScoreFactor(BaseModel):
 
 
 class HealthScoreResponse(BaseModel):
-    score: int
+    score: Optional[int] = None
     status: str
     factors: List[HealthScoreFactor]
 

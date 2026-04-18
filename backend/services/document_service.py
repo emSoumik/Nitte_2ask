@@ -3,7 +3,7 @@ from __future__ import annotations
 import csv
 import io
 import re
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -59,6 +59,15 @@ def parse_transactions_from_csv(content: bytes) -> list[dict[str, Any]]:
             or row.get("details")
             or "Bank transaction"
         )
+        # Handle "Professional Ledger" columns
+        client = row.get("client") or row.get("client_name") or row.get("beneficiary")
+        category_hint = row.get("category") or row.get("type") or row.get("tag")
+        
+        if client:
+            description = f"{description} | Client: {client}"
+        if category_hint:
+            description = f"{description} ({category_hint})"
+
         amount_raw = row.get("amount") or row.get("debit") or row.get("credit") or "0"
         amount = _safe_amount(amount_raw)
         direction = _infer_direction(row, amount)
@@ -80,40 +89,62 @@ def parse_transactions_from_pdf(content: bytes) -> list[dict[str, Any]]:
         for page in doc:
             lines.extend(page.get_text().splitlines())
     transactions = []
-    date_pattern = re.compile(r"(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})")
-    amount_pattern = re.compile(r"(-?\d[\d,]*\.?\d{0,2})")
+    # Refined patterns for better extraction
+    # Matches DD/MM/YYYY, DD-MM-YYYY, DD MMM YYYY, etc.
+    date_pattern = re.compile(
+        r"(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{1,2}\s(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s\d{2,4})",
+        re.IGNORECASE
+    )
+    # Matches amounts with commas/dots, rupee symbol prefix, and negative sign
+    amount_pattern = re.compile(r"(?:Rs\.?|₹|INR)?\s?(-?\d[\d,]*\.?\d{0,2})", re.IGNORECASE)
     for line in lines:
         if not date_pattern.search(line):
             continue
         amounts = amount_pattern.findall(line.replace("₹", ""))
         if not amounts:
             continue
+        
+        # Heuristic: The last numerical value on a line is often the balance or amount
+        # We take the middle one if it looks like a debit/credit column
         raw_amount = amounts[-1]
         amount = abs(_safe_amount(raw_amount))
-        if amount == 0:
+        
+        if amount < 0.01:
             continue
+            
         date_match = date_pattern.search(line)
+        detected_date = _normalize_date(date_match.group(1))
+        
+        # Sanity check: Date should not be in the future (demo safe)
+        try:
+            if date.fromisoformat(detected_date) > date.today():
+                 detected_date = date.today().isoformat()
+        except ValueError:
+            detected_date = date.today().isoformat()
+
         description = line[date_match.end():].strip(" -") if date_match else line.strip()
-        direction = "credit" if any(token in line.lower() for token in ["cr", "credit", "deposit", "received"]) else "debit"
+        direction = "credit" if any(token in line.lower() for token in ["cr", "credit", "deposit", "received", "inward"]) else "debit"
+        
         transactions.append(
             {
-                "date": _normalize_date(date_match.group(1) if date_match else datetime.utcnow().date().isoformat()),
-                "description": description or "Statement line item",
+                "date": detected_date,
+                "description": description or "Statement item",
                 "amount": amount,
                 "direction": direction,
             }
         )
-    return transactions[:100]
+    return transactions[:200]
 
 
 def _normalize_date(value: str) -> str:
     value = value.strip()
-    for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%d/%m/%y", "%m/%d/%Y"):
+    # Support common Indian/Intl formats: DD-MM-YYYY, YYYY-MM-DD, DD/MM/YY, etc.
+    for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%d/%m/%y", "%m/%d/%Y", "%b %d, %Y", "%d %b %Y"):
         try:
             return datetime.strptime(value, fmt).date().isoformat()
         except ValueError:
             continue
-    return datetime.utcnow().date().isoformat()
+    return date.today().isoformat()
 
 
 def _safe_amount(value: str) -> float:
@@ -214,6 +245,8 @@ def register_document(user_id: int, file_name: str, content: bytes) -> dict[str,
     extracted_text = extract_text_for_indexing(file_name, content, document_type, parsed_transactions)
     if extracted_text.strip():
         index_document_text(doc_id, file_name, extracted_text, source_type="uploaded_document")
+        from services.gemma_service import extract_document_json
+        extract_document_json(extracted_text)
 
     document = row_to_dict(fetch_one("SELECT * FROM uploaded_documents WHERE id = ?", (doc_id,)))
     return {
@@ -221,3 +254,19 @@ def register_document(user_id: int, file_name: str, content: bytes) -> dict[str,
         "parsed_transactions": parsed_transactions,
         "proof_record": proof,
     }
+
+
+def delete_document(doc_id: int):
+    # Cascading deletes in code since foreign keys are optional in this setup
+    from services.storage import execute
+    
+    # 1. Delete associated transactions
+    execute("DELETE FROM transactions WHERE document_id = ?", (doc_id,))
+    
+    # 2. Delete associated RAG chunks
+    execute("DELETE FROM document_chunks WHERE document_id = ? AND source_type = 'uploaded_document'", (doc_id,))
+    
+    # 3. Delete the document entry
+    execute("DELETE FROM uploaded_documents WHERE id = ?", (doc_id,))
+    
+    return True

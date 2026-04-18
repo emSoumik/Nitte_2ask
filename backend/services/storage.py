@@ -41,9 +41,15 @@ def initialize_database() -> None:
                 id INTEGER PRIMARY KEY,
                 name TEXT NOT NULL,
                 email TEXT UNIQUE,
+                phone_number TEXT,
+                address TEXT,
                 hashed_password TEXT,
                 profession TEXT NOT NULL,
                 gst_registered INTEGER NOT NULL,
+                gst_number TEXT,
+                bank_name TEXT,
+                bank_account_number TEXT,
+                bank_ifsc TEXT,
                 preferred_currency TEXT NOT NULL,
                 wallet_address TEXT,
                 created_at TEXT NOT NULL
@@ -81,6 +87,8 @@ def initialize_database() -> None:
                 invoice_number TEXT NOT NULL,
                 client_name TEXT NOT NULL,
                 client_email TEXT,
+                sender_address TEXT,
+                recipient_address TEXT,
                 issue_date TEXT NOT NULL,
                 due_date TEXT NOT NULL,
                 subtotal REAL NOT NULL,
@@ -89,6 +97,7 @@ def initialize_database() -> None:
                 total_amount REAL NOT NULL,
                 status TEXT NOT NULL,
                 notes TEXT,
+                line_items_json TEXT,
                 pdf_path TEXT NOT NULL,
                 hash TEXT NOT NULL,
                 proof_id INTEGER,
@@ -139,6 +148,16 @@ def initialize_database() -> None:
             );
             """
         )
+        # Ensure default demo user exists
+        existing = conn.execute("SELECT id FROM users WHERE id = 1").fetchone()
+        if not existing:
+            conn.execute(
+                """
+                INSERT INTO users (id, name, email, profession, gst_registered, preferred_currency, wallet_address, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (1, "Sanjay SG", "sanjay@2ask.dev", "Freelance Fullstack Developer", 1, "INR", "0x2ask...f3a9", "2024-01-01T00:00:00")
+            )
 
 def execute(query: str, params: Sequence[Any] = ()) -> None:
     with get_db() as conn:
@@ -178,3 +197,6 @@ def row_to_dict(row: sqlite3.Row | None) -> dict[str, Any] | None:
 
 def rows_to_dicts(rows: list[sqlite3.Row]) -> list[dict[str, Any]]:
     return [row_to_dict(row) for row in rows if row is not None]
+
+
+

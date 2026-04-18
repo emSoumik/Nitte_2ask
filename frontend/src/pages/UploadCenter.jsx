@@ -1,85 +1,253 @@
 import React, { useEffect, useState } from 'react';
-import { getDocuments, uploadDocument, verifyDocument } from '../api';
+import { getDocuments, uploadDocument, verifyDocument, deleteDocument } from '../api';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Upload, 
-  File, 
-  CheckCircle, 
-  Shield, 
-  Search,
-  AlertCircle,
-  Hash,
-  ArrowRight,
-  ShieldCheck,
-  XCircle
+import {
+  Upload, File, CheckCircle, Search, AlertCircle,
+  ShieldCheck, XCircle, Trash2, FileText, Hash, ArrowRight
 } from 'lucide-react';
 
-const IngestionPanel = ({ onUpload, uploading, result, error }) => (
-  <div className="space-y-6">
-    <div className="apple-card p-1">
-      <label className="flex flex-col items-center justify-center p-12 min-h-[300px] cursor-pointer rounded-xl hover:bg-[var(--bg-secondary)] transition-colors border-2 border-dashed border-[var(--border-primary)]">
-        <div className="w-12 h-12 rounded-full bg-[var(--accent-primary)] flex items-center justify-center mb-6">
-          {uploading ? <Search className="w-6 h-6 text-[var(--bg-primary)] animate-spin" /> : <Upload className="w-6 h-6 text-[var(--bg-primary)]" />}
-        </div>
-        <h3 className="text-lg font-bold mb-2">
-          {uploading ? 'Processing Artifact...' : 'Ingest Document'}
-        </h3>
-        <p className="text-[var(--text-secondary)] text-sm text-center max-w-xs mb-8">
-          Upload bank statements or contracts. AI will extract data and anchor it to the ledger.
-        </p>
-        <div className="apple-button">Browse local files</div>
-        <input type="file" className="hidden" onChange={onUpload} accept=".csv,.pdf" />
-      </label>
-    </div>
+export default function UploadCenter() {
+  const [documents, setDocuments] = useState([]);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [tab, setTab] = useState('upload');
 
-    {error && (
-      <div className="p-4 rounded-xl bg-red-500/5 border border-red-500/10 text-red-500 text-[13px] flex items-center gap-3">
-        <AlertCircle className="w-4 h-4" />
-        {error}
+  const load = () => getDocuments().then(setDocuments).catch(err => setError(err.message));
+
+  useEffect(() => { load(); }, []);
+
+  const handleDelete = async (e, id) => {
+    e.stopPropagation();
+    if (!window.confirm('Delete this document? This will remove all associated transactions.')) return;
+    try { await deleteDocument(id); load(); }
+    catch (err) { setError(err.message); }
+  };
+
+  const handleUpload = async (e) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    setUploading(true); setError(''); setResult(null);
+    try {
+      const results = [];
+      for (let i = 0; i < files.length; i++) {
+        const res = await uploadDocument(files[i]);
+        results.push(res);
+      }
+      setResult(results[results.length - 1]); // Show last result summary
+      await load();
+    }
+    catch (err) { setError(err.message); }
+    finally { setUploading(false); }
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      style={{ maxWidth: 1200, margin: '0 auto', paddingBottom: 80 }}
+    >
+      {/* Header */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 28 }}>
+        <div>
+          <h1 style={{ fontFamily: 'Outfit', fontWeight: 800, fontSize: 28, letterSpacing: '-0.01em' }}>Documents</h1>
+          <p style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 4 }}>
+            Upload bank statements, invoices, and receipts for AI parsing
+          </p>
+        </div>
+        {/* Tab toggle */}
+        <div style={{ display: 'flex', gap: 4, padding: 4, backgroundColor: 'var(--bg-secondary)', borderRadius: 10, border: '1px solid var(--border-primary)' }}>
+          {[['upload','Upload & Parse'],['verify','Verify Integrity']].map(([k,l]) => (
+            <button
+              key={k}
+              onClick={() => setTab(k)}
+              style={{
+                padding: '6px 16px', borderRadius: 7, fontSize: 12, fontWeight: 600,
+                border: 'none', cursor: 'pointer', transition: 'all 0.15s',
+                backgroundColor: tab === k ? 'var(--bg-primary)' : 'transparent',
+                color: tab === k ? 'var(--text-primary)' : 'var(--text-secondary)',
+              }}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
       </div>
-    )}
 
-    {result && (
-      <motion.div 
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="apple-card p-10 space-y-8"
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
+        {/* ── Left Panel ────────────────────────────────── */}
+        <div>
+          {tab === 'upload' ? (
+            <UploadPanel uploading={uploading} result={result} error={error} onUpload={handleUpload} />
+          ) : (
+            <VerifyPanel />
+          )}
+        </div>
+
+        {/* ── Recent Documents ──────────────────────────── */}
+        <div>
+          <h3 style={{ fontSize: 13, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-secondary)', marginBottom: 16 }}>
+            Recent Documents ({documents.length})
+          </h3>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {documents.slice(0, 12).map((doc, idx) => (
+              <motion.div
+                key={doc.id}
+                initial={{ opacity: 0, x: 8 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: idx * 0.04 }}
+                className="card"
+                style={{ padding: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div style={{
+                    width: 36, height: 36, borderRadius: 8, flexShrink: 0,
+                    backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border-primary)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  }}>
+                    <FileText size={14} color="var(--text-secondary)" />
+                  </div>
+                  <div style={{ overflow: 'hidden' }}>
+                    <p style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 180 }}>
+                      {doc.file_name}
+                    </p>
+                    <p style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', marginTop: 2 }}>
+                      {doc.document_type.replace(/_/g,' ')} · {new Date(doc.created_at).toLocaleDateString('en-IN')}
+                    </p>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span className={`badge ${doc.parsed_status === 'parsed' ? 'badge-green' : 'badge-gray'}`}>
+                    {doc.parsed_status}
+                  </span>
+                  <button
+                    onClick={(e) => handleDelete(e, doc.id)}
+                    className="btn-ghost"
+                    style={{ padding: '4px 6px', opacity: 0.4 }}
+                    onMouseEnter={e => e.currentTarget.style.opacity = '1'}
+                    onMouseLeave={e => e.currentTarget.style.opacity = '0.4'}
+                  >
+                    <Trash2 size={13} color="#ef4444" />
+                  </button>
+                </div>
+              </motion.div>
+            ))}
+            {documents.length === 0 && (
+              <div style={{ padding: 60, textAlign: 'center', border: '2px dashed var(--border-primary)', borderRadius: 16, color: 'var(--text-secondary)', fontSize: 14 }}>
+                No documents uploaded yet.
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+/* ─── Upload Panel ───────────────────────────────────── */
+function UploadPanel({ uploading, result, error, onUpload }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <label
+        className="card"
+        style={{
+          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+          padding: 48, cursor: 'pointer', border: '2px dashed var(--border-primary)',
+          backgroundColor: uploading ? 'var(--bg-tertiary)' : 'transparent',
+          transition: 'all 0.15s', textAlign: 'center',
+        }}
+        onMouseEnter={e => { if (!uploading) e.currentTarget.style.borderColor = 'var(--border-focus)'; }}
+        onMouseLeave={e => { if (!uploading) e.currentTarget.style.borderColor = 'var(--border-primary)'; }}
       >
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-full bg-green-500/10 flex items-center justify-center">
-            <CheckCircle className="text-green-500 w-5 h-5" />
-          </div>
-          <h3 className="text-xl font-bold">Ingestion Complete</h3>
+        <div style={{
+          width: 48, height: 48, borderRadius: '50%',
+          backgroundColor: uploading ? 'var(--bg-tertiary)' : 'var(--accent-secondary)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16,
+        }}>
+          {uploading
+            ? <Search size={22} color="var(--text-secondary)" style={{ animation: 'spin 1s linear infinite' }} />
+            : <Upload size={22} color="var(--accent-primary)" />
+          }
         </div>
-        
-        <div className="grid grid-cols-2 gap-6">
-          <div className="space-y-1">
-            <span className="text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-tight">Artifact Type</span>
-            <p className="text-[14px] font-semibold text-[var(--text-primary)] uppercase">{result.document.document_type.replace('_', ' ')}</p>
-          </div>
-          <div className="space-y-1">
-            <span className="text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-tight">Status</span>
-            <p className="text-[14px] font-semibold text-green-500 uppercase">{result.document.parsed_status}</p>
-          </div>
-        </div>
-        
-        <div className="pt-6 border-t border-[var(--border-primary)]">
-          <span className="text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-tight block mb-2">AI Analysis</span>
-          <p className="text-[14px] text-[var(--text-primary)] leading-relaxed italic">“{result.ai_analysis || result.document.extracted_summary}”</p>
-        </div>
-
-        {result.proof_record && (
-          <div className="flex items-center gap-2 p-3 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-primary)] text-[11px] font-mono text-[var(--text-secondary)]">
-            <ShieldCheck className="w-4 h-4 text-[var(--text-primary)]" />
-            ANCHOR: {result.proof_record.tx_id.slice(0, 24)}...
-          </div>
+        <h3 style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: 16, marginBottom: 8 }}>
+          {uploading ? 'Parsing document...' : 'Upload Document'}
+        </h3>
+        <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 16, maxWidth: 260, lineHeight: 1.6 }}>
+          Bank statements, invoices, receipts. AI extracts transactions and generates insights.
+        </p>
+        {!uploading && (
+          <span className="btn-primary" style={{ fontSize: 13 }}>Browse files</span>
         )}
-      </motion.div>
-    )}
-  </div>
-);
+        <input type="file" multiple style={{ display: 'none' }} onChange={onUpload} accept=".csv,.pdf" />
+      </label>
 
-const VerificationPanel = () => {
+      {error && (
+        <div style={{ display: 'flex', gap: 10, padding: '12px 16px', borderRadius: 10, backgroundColor: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)' }}>
+          <AlertCircle size={14} color="#ef4444" style={{ flexShrink: 0, marginTop: 1 }} />
+          <p style={{ fontSize: 13, color: '#ef4444' }}>{error}</p>
+        </div>
+      )}
+
+      <AnimatePresence>
+        {result && (
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            className="card"
+            style={{ padding: 20 }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
+              <CheckCircle size={16} color="var(--accent-primary)" />
+              <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--accent-primary)' }}>Parse Complete</span>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
+              {[
+                ['Document Type', result.document.document_type.replace(/_/g,' ').toUpperCase()],
+                ['Status', result.document.parsed_status.toUpperCase()],
+                ['Transactions', result.extracted_transactions?.length ?? 0],
+                ['Lines Parsed', result.extracted_transactions?.length
+                  ? `${result.extracted_transactions.length} entries`
+                  : 'N/A'],
+              ].map(([k, v]) => (
+                <div key={k} style={{ padding: '10px 12px', backgroundColor: 'var(--bg-tertiary)', borderRadius: 8 }}>
+                  <p style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)', marginBottom: 4 }}>{k}</p>
+                  <p style={{ fontSize: 13, fontWeight: 600 }}>{v}</p>
+                </div>
+              ))}
+            </div>
+
+            {(result.ai_analysis || result.document.extracted_summary) && (
+              <div style={{ padding: '12px 16px', backgroundColor: 'var(--bg-tertiary)', borderRadius: 8, marginBottom: 12 }}>
+                <p style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)', marginBottom: 6 }}>AI Analysis</p>
+                <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6, fontStyle: 'italic' }}>
+                  "{result.ai_analysis || result.document.extracted_summary}"
+                </p>
+              </div>
+            )}
+
+            {result.proof_record && (
+              <div style={{
+                display: 'flex', alignItems: 'center', gap: 8,
+                padding: '8px 12px', borderRadius: 8,
+                backgroundColor: 'var(--accent-secondary)', border: '1px solid var(--border-primary)',
+              }}>
+                <ShieldCheck size={12} color="var(--accent-primary)" />
+                <code style={{ fontSize: 10, fontFamily: 'monospace', color: 'var(--text-secondary)' }}>
+                  SHA-256: {result.document.hash?.slice(0, 48)}...
+                </code>
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/* ─── Verify Panel ───────────────────────────────────── */
+function VerifyPanel() {
   const [verifying, setVerifying] = useState(false);
   const [vResult, setVResult] = useState(null);
   const [vError, setVError] = useState('');
@@ -87,177 +255,68 @@ const VerificationPanel = () => {
   const handleVerify = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setVerifying(true);
-    setVError('');
-    setVResult(null);
-    try {
-      const res = await verifyDocument(file);
-      setVResult(res);
-    } catch (err) {
-      setVError(err.message);
-    } finally {
-      setVerifying(false);
-    }
+    setVerifying(true); setVError(''); setVResult(null);
+    try { setVResult(await verifyDocument(file)); }
+    catch (err) { setVError(err.message); }
+    finally { setVerifying(false); }
   };
 
   return (
-    <div className="space-y-6">
-      <div className="apple-card p-10">
-        <h3 className="text-lg font-bold mb-2">Proof Verification</h3>
-        <p className="text-[var(--text-secondary)] text-sm mb-8">
-          Upload a file to check if its current hash matches an anchored proof in our ledger.
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div className="card" style={{ padding: 24 }}>
+        <h3 style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: 16, marginBottom: 8 }}>Verify Document Integrity</h3>
+        <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 20, lineHeight: 1.6 }}>
+          Re-upload any file to check if its SHA-256 fingerprint matches what was originally indexed. Detects any tampering.
         </p>
-        
-        <label className="apple-button w-full cursor-pointer">
+        <label className="btn-primary" style={{ width: '100%', justifyContent: 'center', cursor: 'pointer' }}>
+          <Hash size={14} />
           {verifying ? 'Verifying...' : 'Select File to Verify'}
-          <input type="file" className="hidden" onChange={handleVerify} />
+          <input type="file" style={{ display: 'none' }} onChange={handleVerify} />
         </label>
       </div>
 
       {vError && (
-        <div className="p-4 rounded-xl bg-red-500/5 border border-red-500/10 text-red-500 text-[13px] flex items-center gap-3">
-          <XCircle className="w-4 h-4" />
-          {vError}
+        <div style={{ display: 'flex', gap: 10, padding: '12px 16px', borderRadius: 10, backgroundColor: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)' }}>
+          <XCircle size={14} color="#ef4444" />
+          <p style={{ fontSize: 13, color: '#ef4444' }}>{vError}</p>
         </div>
       )}
 
-      {vResult && (
-        <motion.div 
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className={`apple-card p-8 border-l-4 ${vResult.verified ? 'border-green-500' : 'border-red-500'}`}
-        >
-          <div className="flex items-center gap-3 mb-6">
-            {vResult.verified ? (
-                <ShieldCheck className="text-green-500 w-6 h-6" />
-            ) : (
-                <AlertCircle className="text-red-500 w-6 h-6" />
-            )}
-            <h4 className="text-lg font-bold">
-              {vResult.verified ? 'Hash Validated' : 'Verification Failed'}
-            </h4>
-          </div>
-          <p className="text-[14px] text-[var(--text-secondary)] mb-6">{vResult.message}</p>
-          
-          <div className="bg-[var(--bg-secondary)] p-4 rounded-lg font-mono text-[10px] break-all border border-[var(--border-primary)]">
-            {vResult.document_hash}
-          </div>
-
-          {vResult.proof_record && (
-            <div className="mt-6 pt-6 border-t border-[var(--border-primary)]">
-                 <div className="flex justify-between items-center text-[12px] font-bold text-[var(--text-secondary)] uppercase tracking-tight">
-                    <span>Anchored At</span>
-                    <span className="text-[var(--text-primary)]">{new Date(vResult.proof_record.anchored_at).toLocaleString()}</span>
-                 </div>
-            </div>
-          )}
-        </motion.div>
-      )}
-    </div>
-  );
-};
-
-export default function UploadCenter() {
-  const [documents, setDocuments] = useState([]);
-  const [result, setResult] = useState(null);
-  const [error, setError] = useState('');
-  const [uploading, setUploading] = useState(false);
-  const [tab, setTab] = useState('ingest');
-
-  const load = () => getDocuments().then(setDocuments).catch((err) => setError(err.message));
-
-  useEffect(() => {
-    load();
-  }, []);
-
-  const handleUpload = async (event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
-    setError('');
-    try {
-      const response = await uploadDocument(file);
-      setResult(response);
-      await load();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  return (
-    <div className="max-w-[1200px] mx-auto space-y-12 pb-20">
-      <header className="flex justify-between items-end">
-        <div>
-          <h1 className="text-[32px] font-bold tracking-tight text-[var(--text-primary)]">Operations</h1>
-          <p className="text-[15px] text-[var(--text-secondary)] mt-1">Manage artifacts and verify proofs on the same plane.</p>
-        </div>
-        <div className="flex bg-[var(--accent-secondary)] p-1 rounded-xl">
-           <button 
-             onClick={() => setTab('ingest')}
-             className={`px-6 py-2 rounded-lg text-[13px] font-bold transition-all ${tab === 'ingest' ? 'bg-[var(--bg-primary)] text-[var(--text-primary)] shadow-sm' : 'text-[var(--text-secondary)]'}`}
-            >
-             Ingestion
-           </button>
-           <button 
-             onClick={() => setTab('verify')}
-             className={`px-6 py-2 rounded-lg text-[13px] font-bold transition-all ${tab === 'verify' ? 'bg-[var(--bg-primary)] text-[var(--text-primary)] shadow-sm' : 'text-[var(--text-secondary)]'}`}
-            >
-             Verification
-           </button>
-        </div>
-      </header>
-
-      <div className="grid gap-12 lg:grid-cols-[1fr,1fr]">
-        <div className="space-y-12">
-           {tab === 'ingest' ? (
-             <IngestionPanel 
-               onUpload={handleUpload} 
-               uploading={uploading} 
-               result={result} 
-               error={error} 
-             />
-           ) : (
-             <VerificationPanel />
-           )}
-        </div>
-
-        <div className="space-y-8">
-          <h2 className="text-[20px] font-bold flex items-center gap-2">
-            <File className="w-5 h-5" />
-            Recent Artifacts
-          </h2>
-          
-          <div className="space-y-4">
-            {documents.slice(0, 10).map((doc, idx) => (
-              <motion.div 
-                initial={{ opacity: 0, x: 10 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: idx * 0.05 }}
-                key={doc.id} 
-                className="apple-card p-6 flex justify-between items-center group cursor-pointer"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-lg bg-[var(--bg-secondary)] flex items-center justify-center border border-[var(--border-primary)]">
-                    <Hash className="w-5 h-5 text-[var(--text-secondary)]" />
-                  </div>
-                  <div>
-                    <h4 className="text-[15px] font-bold group-hover:underline">{doc.file_name}</h4>
-                    <p className="text-[11px] text-[var(--text-secondary)] uppercase font-bold tracking-widest">{doc.document_type} • {new Date(doc.created_at).toLocaleDateString()}</p>
-                  </div>
-                </div>
-                <ArrowRight className="w-4 h-4 text-[var(--text-secondary)] opacity-0 group-hover:opacity-100 transition-all group-hover:translate-x-1" />
-              </motion.div>
-            ))}
-            {documents.length === 0 && (
-              <div className="p-20 text-center border-2 border-dashed border-[var(--border-primary)] rounded-3xl text-[var(--text-secondary)] font-medium">
-                No archived artifacts found.
+      <AnimatePresence>
+        {vResult && (
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="card"
+            style={{ padding: 20, borderLeft: `3px solid ${vResult.verified ? 'var(--accent-primary)' : '#ef4444'}` }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+              {vResult.verified
+                ? <ShieldCheck size={18} color="var(--accent-primary)" />
+                : <AlertCircle size={18} color="#ef4444" />
+              }
+              <div>
+                <p style={{ fontSize: 15, fontWeight: 700 }}>
+                  {vResult.verified ? 'Integrity Verified ✓' : 'Verification Failed ✗'}
+                </p>
+                <p style={{ fontSize: 12, color: vResult.verified ? 'var(--accent-primary)' : '#ef4444' }}>
+                  {vResult.verified ? 'Document is unmodified' : 'Document may have been tampered with'}
+                </p>
               </div>
+            </div>
+            <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 12 }}>{vResult.message}</p>
+            <div style={{ padding: '8px 12px', borderRadius: 8, backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border-primary)' }}>
+              <p style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', marginBottom: 4 }}>SHA-256 Fingerprint</p>
+              <code style={{ fontSize: 10, fontFamily: 'monospace', color: 'var(--text-secondary)', wordBreak: 'break-all' }}>{vResult.document_hash}</code>
+            </div>
+            {vResult.proof_record && (
+              <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 10 }}>
+                Originally indexed: {new Date(vResult.proof_record.anchored_at).toLocaleString('en-IN')}
+              </p>
             )}
-          </div>
-        </div>
-      </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
