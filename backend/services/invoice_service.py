@@ -106,7 +106,7 @@ def _generate_pdf(invoice_number: str, payload: InvoiceCreateRequest, user: dict
 
     # Bottom Part 1: Payment Information
     y_footer = 780
-    page.insert_text((50, y_footer), "Payment Information", fontsize=11, fontname="helv-bold", color=c_black)
+    page.insert_text((50, y_footer), "Payment Information", fontsize=11, fontname="hebo", color=c_black)
     y_footer += 20
     page.insert_text((50, y_footer), user.get('bank_name') or 'Bank Details Not Provided', fontsize=10, fontname="helv", color=c_black)
     y_footer += 14
@@ -116,7 +116,7 @@ def _generate_pdf(invoice_number: str, payload: InvoiceCreateRequest, user: dict
 
     # Bottom Part 2: Sender Info (Right aligned)
     y_sender = 780
-    page.insert_text((545, y_sender), user.get('name') or '2ASK Ledger', fontsize=11, fontname="helv-bold", color=c_black, align=2)
+    page.insert_text((545, y_sender), user.get('name') or '2ASK Ledger', fontsize=11, fontname="hebo", color=c_black, align=2)
     y_sender += 20
     if user.get('address'):
         for part in user.get('address').split('\n'):
@@ -129,7 +129,7 @@ def _generate_pdf(invoice_number: str, payload: InvoiceCreateRequest, user: dict
         page.insert_text((545, y_sender), user.get('email'), fontsize=9, fontname="helv", color=c_muted, align=2)
         y_sender += 12
     if user.get('gst_number'):
-        page.insert_text((545, y_sender), f"GSTIN: {user.get('gst_number')}", fontsize=9, fontname="helv-bold", color=c_black, align=2)
+        page.insert_text((545, y_sender), f"GSTIN: {user.get('gst_number')}", fontsize=9, fontname="hebo", color=c_black, align=2)
 
     # Digital Trust Mark (Center-Bottom)
     page.insert_text((297, 820), f"2ASK VERIFIED LEDGER DOCUMENT | SHA-256: {payload.content_hash[:24]}...{payload.content_hash[-8:]}", fontsize=6, fontname="helv", color=c_divider, align=1)
