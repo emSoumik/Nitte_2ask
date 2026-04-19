@@ -17,6 +17,18 @@ from routers import auth, audit, cfo, dashboard, documents, finance, invoices, o
 from services.storage import initialize_database
 
 
+def get_allowed_origins() -> list[str]:
+    defaults = [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:3005",
+        "http://127.0.0.1:3005",
+    ]
+    configured = os.getenv("ALLOWED_ORIGINS", "")
+    parsed = [origin.strip() for origin in configured.split(",") if origin.strip()]
+    return list(dict.fromkeys([*defaults, *parsed]))
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     initialize_database()
@@ -32,7 +44,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv("ALLOWED_ORIGINS", "http://localhost:3000").split(","),
+    allow_origins=get_allowed_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -48,16 +60,16 @@ app.include_router(invoices.router)
 app.include_router(dashboard.router)
 app.include_router(audit.router)
 app.include_router(verification.router)
+
+# Health check endpoint
+@app.get("/health", tags=["Health"])
+async def health():
+    return {"status": "ok", "product": "2ASK Ledger v2.1"}
+
 app.include_router(cfo.router)
 
 # Serve static files
 app.mount("/generated", StaticFiles(directory="generated"), name="generated")
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
-
-
-@app.get("/health", tags=["Health"])
-def health_check():
-    return {"status": "ok", "product": "2ASK Ledger v2.1"}
 
 
 if __name__ == "__main__":

@@ -57,16 +57,63 @@ const ReasoningBlock = ({ content }) => {
 
 const SourceItem = ({ source }) => (
   <div style={{ 
-    display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', 
-    borderRadius: 14, backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border-subtle)',
-    fontSize: 12, fontWeight: 600
+    display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', 
+    borderRadius: 14, backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border-primary)',
+    fontSize: 13, fontWeight: 500, width: '100%', transition: 'all 0.2s ease-in-out'
   }}>
-    <ShieldCheck size={14} color="var(--green)" />
-    <span style={{ color: '#000' }}>{source.source_label}</span>
-    <span style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase' }}>{source.source_type}</span>
-    <span style={{ marginLeft: 'auto', color: 'var(--text-muted)' }}>{Math.round(source.score * 100)}% Match</span>
+    <div style={{ 
+      display: 'flex', alignItems: 'center', justifyContent: 'center', 
+      width: 28, height: 28, borderRadius: 8, backgroundColor: 'rgba(34, 197, 94, 0.1)', flexShrink: 0
+    }}>
+      <ShieldCheck size={16} color="var(--green)" />
+    </div>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 8px', alignItems: 'center', flex: 1, overflow: 'hidden' }}>
+      <span style={{ color: 'var(--text-primary)', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        {source.source_label}
+      </span>
+      <span style={{ 
+        fontSize: 10, fontWeight: 800, color: 'var(--text-muted)', 
+        textTransform: 'uppercase', letterSpacing: '0.04em',
+        backgroundColor: 'var(--bg-primary)', padding: '2px 8px', borderRadius: 4, border: '1px solid var(--border-subtle)'
+      }}>
+        {source.source_type.replace(/_/g, ' ')}
+      </span>
+    </div>
+    <div style={{ 
+      marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4, 
+      fontSize: 11, fontWeight: 800, color: 'var(--text-secondary)'
+    }}>
+      <span style={{ color: 'var(--accent-primary)' }}>{Math.round(source.score * 100)}%</span>
+      <span style={{ fontSize: 9, opacity: 0.6 }}>CORRELATION</span>
+    </div>
   </div>
 );
+
+const SuggestionChips = ({ suggestions, onSelect }) => {
+  if (!suggestions?.length) return null;
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 16, marginBottom: 32 }}
+    >
+      {suggestions.map((s, i) => (
+        <button
+          key={i}
+          onClick={() => onSelect(s)}
+          style={{
+            padding: '10px 16px', borderRadius: 100, border: '1px solid var(--border-subtle)',
+            backgroundColor: '#FFF', fontSize: 13, fontWeight: 600,
+            color: 'var(--text-primary)', cursor: 'pointer',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.04)', transition: 'all 0.15s ease'
+          }}
+        >
+          {s}
+        </button>
+      ))}
+    </motion.div>
+  );
+};
 
 const Message = ({ msg }) => (
   <motion.div 
@@ -101,7 +148,7 @@ const Message = ({ msg }) => (
           {msg.sources?.length > 0 && (
             <div style={{ marginTop: 24, borderTop: '1px solid var(--border-subtle)', paddingTop: 20 }}>
                <p style={{ fontSize: 11, fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 12 }}>Evidence Trail</p>
-               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 10 }}>
+               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {msg.sources.map((s, i) => <SourceItem key={i} source={s} />)}
                </div>
             </div>
@@ -116,7 +163,14 @@ const Message = ({ msg }) => (
 
 export default function AskCFO() {
   const location = useLocation();
-  const [messages, setMessages] = useState([]);
+  const [messages, setMessages] = useState(() => {
+    try {
+      const saved = localStorage.getItem('cfo_chat_history');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [insights, setInsights] = useState([]);
@@ -133,6 +187,14 @@ export default function AskCFO() {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem('cfo_chat_history', JSON.stringify(messages));
+    } catch {
+      // localStorage quota exceeded or unavailable — silently skip
+    }
+  }, [messages]);
+
   const onSubmit = async (e, forcedQuery) => {
     if (e) e.preventDefault();
     const query = forcedQuery || input;
@@ -145,11 +207,12 @@ export default function AskCFO() {
 
     try {
       const res = await askCfo(query);
-      const assistantMsg = { 
-        from: 'assistant', 
-        content: res.answer, 
+      const assistantMsg = {
+        from: 'assistant',
+        content: res.answer,
         why: res.why,
         sources: res.sources,
+        suggestions: res.suggested_questions || [],
         id: Date.now() + 1
       };
       setMessages(prev => [...prev, assistantMsg]);
@@ -168,9 +231,26 @@ export default function AskCFO() {
     }}>
       
       {/* Header */}
-      <header style={{ marginBottom: 40, borderBottom: '1px solid var(--border-subtle)', paddingBottom: 20 }}>
-        <h1 style={{ fontSize: 32, fontWeight: 900, color: '#000', letterSpacing: '-0.05em' }}>Ask CFO</h1>
-        <p style={{ fontSize: 16, color: 'var(--text-secondary)' }}>Ledger-grounded financial reasoning engine.</p>
+      <header style={{ marginBottom: 40, borderBottom: '1px solid var(--border-subtle)', paddingBottom: 20, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
+        <div>
+          <h1 style={{ fontSize: 32, fontWeight: 900, color: '#000', letterSpacing: '-0.05em' }}>Ask CFO</h1>
+          <p style={{ fontSize: 16, color: 'var(--text-secondary)' }}>Ledger-grounded financial reasoning engine.</p>
+        </div>
+        {messages.length > 0 && (
+          <button
+            onClick={() => {
+              setMessages([]);
+              localStorage.removeItem('cfo_chat_history');
+            }}
+            style={{
+              padding: '8px 16px', borderRadius: 100, border: '1px solid var(--border-subtle)',
+              backgroundColor: 'transparent', fontSize: 12, fontWeight: 700,
+              color: 'var(--text-muted)', cursor: 'pointer', marginBottom: 4
+            }}
+          >
+            Clear chat
+          </button>
+        )}
       </header>
 
       {/* Conversation Area */}
@@ -211,6 +291,14 @@ export default function AskCFO() {
             </motion.div>
           )}
         </AnimatePresence>
+
+        {!loading && messages.length > 0 && messages[messages.length - 1].from === 'assistant' && (
+          <SuggestionChips
+            suggestions={messages[messages.length - 1].suggestions}
+            onSelect={(text) => onSubmit(null, text)}
+          />
+        )}
+
         <div ref={chatEndRef} />
       </div>
 

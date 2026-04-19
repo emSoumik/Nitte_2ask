@@ -70,8 +70,6 @@ def _chunk_text(text: str, max_words: int = 90, overlap: int = 15) -> list[str]:
 
 
 def index_document_text(document_id: int, source_label: str, text: str, source_type: str = "uploaded_document") -> None:
-    initialize_database()
-    
     # 1. Redact text
     redacted_text, redactions = redact_sensitive(text)
     
@@ -302,7 +300,6 @@ def _keyword_match(query: str, candidates: list[dict[str, Any]]) -> list[tuple[i
 
 
 def retrieve_context(question: str, top_k: int = 8) -> list[RetrievedChunk]:
-    initialize_database()
     document_results = retrieve_document_context(question, top_k=min(top_k, 5))
     if len(document_results) >= top_k:
         return document_results[:top_k]
@@ -325,8 +322,6 @@ def retrieve_context(question: str, top_k: int = 8) -> list[RetrievedChunk]:
 
 
 def retrieve_document_context(question: str, top_k: int = 5) -> list[RetrievedChunk]:
-    initialize_database()
-    
     # Redact question
     redacted_q, _ = redact_sensitive(question)
     

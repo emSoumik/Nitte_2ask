@@ -128,6 +128,26 @@ class ProofRecord(BaseModel):
     ipfs_cid: Optional[str] = None
     signer: Optional[str] = None
     verification_status: str
+    hmac_signature: Optional[str] = None
+
+
+class ChainRecordResult(BaseModel):
+    proof_id: int
+    entity: str
+    tx_id: str
+    anchored_at: str
+    valid: bool
+    hmac_match: Optional[bool] = None
+    tx_id_match: Optional[bool] = None
+    reason: Optional[str] = None
+
+
+class ChainVerificationResponse(BaseModel):
+    chain_valid: bool
+    total_records: int
+    passed: int
+    failed: int
+    records: List[ChainRecordResult]
 
 
 class InsightRecord(BaseModel):
@@ -201,10 +221,19 @@ class AskCfoResponse(BaseModel):
     why: str
     supporting_items: List[str]
     sources: List[RagSource] = Field(default_factory=list)
+    suggested_questions: List[str] = Field(default_factory=list)
+
+
+class VerificationCheckDetail(BaseModel):
+    hmac_match: Optional[bool] = None
+    tx_id_match: Optional[bool] = None
+    canonical_input: Optional[str] = None
+    reason: Optional[str] = None
 
 
 class VerificationResponse(BaseModel):
     verified: bool
     document_hash: str
     proof_record: Optional[ProofRecord] = None
+    integrity_check: Optional[VerificationCheckDetail] = None
     message: str

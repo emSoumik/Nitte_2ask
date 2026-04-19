@@ -1,9 +1,0 @@
-date,description,client,category,amount,debit,credit
-2026-04-01,Upwork Escrow Release,Upwork,income,85000,,85000
-2026-04-05,AWS Cloud Hosting,,software,12500,12500,
-2026-04-08,Toptal Direct Deposit,Toptal,income,120000,,120000
-2026-04-10,WeWork Coworking space,,rent,25000,25000,
-2026-04-12,Figma Subscription,,software,1200,1200,
-2026-04-14,Meta Ads Billing,,marketing,45000,45000,
-2026-04-15,Advance Tax Payment Q2,,tax,30000,30000,
-2026-04-18,Zomato Food Delivery,,food,1500,1500,

@@ -62,6 +62,7 @@ def initialize_database() -> None:
                 file_type TEXT NOT NULL,
                 document_type TEXT NOT NULL,
                 file_path TEXT NOT NULL,
+                file_content BLOB,
                 hash TEXT NOT NULL,
                 parsed_status TEXT NOT NULL,
                 extracted_summary TEXT NOT NULL,
@@ -124,7 +125,8 @@ def initialize_database() -> None:
                 tx_id TEXT,
                 ipfs_cid TEXT,
                 signer TEXT,
-                verification_status TEXT NOT NULL
+                verification_status TEXT NOT NULL,
+                hmac_signature TEXT
             );
 
             CREATE TABLE IF NOT EXISTS insights (
@@ -148,6 +150,16 @@ def initialize_database() -> None:
             );
             """
         )
+        # Migrate existing DBs
+        for migration in [
+            "ALTER TABLE uploaded_documents ADD COLUMN file_content BLOB",
+            "ALTER TABLE proof_records ADD COLUMN hmac_signature TEXT",
+        ]:
+            try:
+                conn.execute(migration)
+            except Exception:
+                pass
+
         # Ensure default demo user exists
         existing = conn.execute("SELECT id FROM users WHERE id = 1").fetchone()
         if not existing:
@@ -200,3 +212,80 @@ def rows_to_dicts(rows: list[sqlite3.Row]) -> list[dict[str, Any]]:
 
 
 
+
+def seed_demo_data() -> None:
+    """Populates the database with the hackathon demo narrative data."""
+    from datetime import datetime, timedelta
+    
+    # 1. Clear existing data
+    with get_db() as conn:
+        conn.execute("DELETE FROM transactions")
+        conn.execute("DELETE FROM invoices")
+        conn.execute("DELETE FROM uploaded_documents")
+        conn.execute("DELETE FROM audit_events")
+        conn.execute("DELETE FROM proof_records")
+        conn.execute("DELETE FROM insights")
+        conn.execute("DELETE FROM document_chunks")
+        
+    user_id = 1
+    now = datetime.utcnow()
+    
+    # 2. Seed Transactions (Rs 2,40,000 Income, Rs 1,55,000 Expense)
+    txns = [
+        # Income (Credits) - Total: 2,40,000
+        (user_id, None, (now - timedelta(days=15)).date().isoformat(), "Client Payment: Project Alpha", 120000.0, "credit", "income", 0.99, now.isoformat()),
+        (user_id, None, (now - timedelta(days=10)).date().isoformat(), "Upwork Escrow Release", 85000.0, "credit", "income", 0.98, now.isoformat()),
+        (user_id, None, (now - timedelta(days=5)).date().isoformat(), "Toptal Payout", 35000.0, "credit", "income", 0.98, now.isoformat()),
+        
+        # Expenses (Debits) - Total: 1,55,000
+        (user_id, None, (now - timedelta(days=25)).date().isoformat(), "WeWork Rent", 45000.0, "debit", "rent", 0.95, now.isoformat()),
+        (user_id, None, (now - timedelta(days=20)).date().isoformat(), "AWS Hosting", 12000.0, "debit", "software", 0.95, now.isoformat()),
+        (user_id, None, (now - timedelta(days=18)).date().isoformat(), "Google Ads Billing", 55000.0, "debit", "marketing", 0.95, now.isoformat()),
+        (user_id, None, (now - timedelta(days=12)).date().isoformat(), "App Store Subscription", 8000.0, "debit", "software", 0.95, now.isoformat()),
+        (user_id, None, (now - timedelta(days=8)).date().isoformat(), "GST Payment Q1", 35000.0, "debit", "tax", 0.99, now.isoformat()),
+    ]
+    
+    bulk_insert(
+        """
+        INSERT INTO transactions (user_id, document_id, date, description, amount, direction, category, confidence, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        txns
+    )
+    
+    # 3. Seed Invoices
+    invoices = [
+        # Paid
+        (user_id, "2ASK-2026-001", "Acme Corp", "finance@acme.com", "2026-04-01", "2026-04-15", 40000.0, 18.0, 7200.0, 47200.0, "paid", "Project Beta Phase 1", "[]", "seed/inv1.pdf", "hash1", now.isoformat()),
+        # Sent (Outstanding)
+        (user_id, "2ASK-2026-002", "Globex Inc", "billing@globex.com", "2026-04-10", "2026-04-24", 75000.0, 18.0, 13500.0, 88500.0, "sent", "Platform Migration", "[]", "seed/inv2.pdf", "hash2", now.isoformat()),
+        # Overdue
+        (user_id, "2ASK-2026-003", "Stark Ind", "pepper@stark.com", "2026-03-20", "2026-04-05", 150000.0, 18.0, 27000.0, 177000.0, "sent", "Iron Suit UI Kit", "[]", "seed/inv3.pdf", "hash3", now.isoformat()),
+    ]
+    
+    bulk_insert(
+        """
+        INSERT INTO invoices (
+            user_id, invoice_number, client_name, client_email, issue_date, due_date, subtotal, 
+            gst_percent, gst_amount, total_amount, status, notes, line_items_json, pdf_path, hash, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        invoices
+    )
+    
+    # 4. Seed Audit Events
+    audit_events = [
+        (user_id, "system", "0", "database_seeded", '{"narrative": "hackathon_demo"}', now.isoformat()),
+        (user_id, "invoice", "2ASK-2026-002", "invoice_sent", '{"client": "Globex Inc"}', (now - timedelta(days=9)).isoformat()),
+        (user_id, "invoice", "2ASK-2026-003", "invoice_overdue", '{"client": "Stark Ind"}', (now - timedelta(days=14)).isoformat()),
+    ]
+    
+    bulk_insert(
+        """
+        INSERT INTO audit_events (user_id, entity_type, entity_id, action, metadata_json, timestamp)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        audit_events
+    )
+    
+    print(f"Seeded {len(txns)} transactions and {len(invoices)} invoices successfully.")

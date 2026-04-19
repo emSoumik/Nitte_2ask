@@ -34,19 +34,19 @@ def _generate_pdf(invoice_number: str, payload: InvoiceCreateRequest, user: dict
 
     # Header: "Invoice"
     # Large, bold, statement font
-    page.insert_text((50, 100), "Invoice", fontsize=64, fontname="helv-bold", color=c_black)
+    page.insert_text((50, 100), "Invoice", fontsize=64, fontname="hebo", color=c_black)
     
     # Date and Number (Right aligned)
     issue_date_str = payload.issue_date.strftime("%d %B %Y")
     page.insert_text((545, 85), issue_date_str, fontsize=11, fontname="helv", color=c_black, align=2)
-    page.insert_text((545, 100), f"Invoice No. {invoice_number}", fontsize=11, fontname="helv-bold", color=c_black, align=2)
+    page.insert_text((545, 100), f"Invoice No. {invoice_number}", fontsize=11, fontname="hebo", color=c_black, align=2)
 
     # Divider
     page.draw_line((50, 130), (545, 130), color=c_divider, width=0.5)
 
     # Billed To Section
     y_billed = 160
-    page.insert_text((50, y_billed), "Billed to:", fontsize=11, fontname="helv-bold", color=c_black)
+    page.insert_text((50, y_billed), "Billed to:", fontsize=11, fontname="hebo", color=c_black)
     y_billed += 20
     page.insert_text((50, y_billed), payload.client_name, fontsize=12, fontname="helv", color=c_black)
     if payload.client_email:
@@ -64,10 +64,10 @@ def _generate_pdf(invoice_number: str, payload: InvoiceCreateRequest, user: dict
 
     # Table Headers
     y_table = 405
-    page.insert_text((50, y_table), "Description", fontsize=11, fontname="helv-bold", color=c_black)
-    page.insert_text((400, y_table), "Rate", fontsize=11, fontname="helv-bold", color=c_black, align=2)
-    page.insert_text((470, y_table), "Hours", fontsize=11, fontname="helv-bold", color=c_black, align=2)
-    page.insert_text((545, y_table), "Amount", fontsize=11, fontname="helv-bold", color=c_black, align=2)
+    page.insert_text((50, y_table), "Description", fontsize=11, fontname="hebo", color=c_black)
+    page.insert_text((400, y_table), "Rate", fontsize=11, fontname="hebo", color=c_black, align=2)
+    page.insert_text((470, y_table), "Hours", fontsize=11, fontname="hebo", color=c_black, align=2)
+    page.insert_text((545, y_table), "Amount", fontsize=11, fontname="hebo", color=c_black, align=2)
     
     page.draw_line((50, y_table + 10), (545, y_table + 10), color=c_black, width=1)
 
@@ -88,17 +88,17 @@ def _generate_pdf(invoice_number: str, payload: InvoiceCreateRequest, user: dict
     gst_amount = payload.subtotal * payload.gst_percent / 100
     total_amount = payload.subtotal + gst_amount
 
-    page.insert_text((470, y), "Subtotal", fontsize=11, fontname="helv-bold", color=c_black, align=2)
+    page.insert_text((470, y), "Subtotal", fontsize=11, fontname="hebo", color=c_black, align=2)
     page.insert_text((545, y), f"Rs {payload.subtotal:,.2f}", fontsize=11, fontname="helv", color=c_black, align=2)
     y += 24
-    page.insert_text((470, y), f"Tax ({payload.gst_percent:g}%)", fontsize=11, fontname="helv-bold", color=c_black, align=2)
+    page.insert_text((470, y), f"Tax ({payload.gst_percent:g}%)", fontsize=11, fontname="hebo", color=c_black, align=2)
     page.insert_text((545, y), f"Rs {gst_amount:,.2f}", fontsize=11, fontname="helv", color=c_black, align=2)
     
     y += 15
     page.draw_line((420, y), (545, y), color=c_black, width=0.8)
     y += 20
-    page.insert_text((470, y), "Total", fontsize=12, fontname="helv-bold", color=c_black, align=2)
-    page.insert_text((545, y), f"Rs {total_amount:,.2f}", fontsize=14, fontname="helv-bold", color=c_black, align=2)
+    page.insert_text((470, y), "Total", fontsize=12, fontname="hebo", color=c_black, align=2)
+    page.insert_text((545, y), f"Rs {total_amount:,.2f}", fontsize=14, fontname="hebo", color=c_black, align=2)
 
     # Footer Section
     # Divider for Footer
@@ -132,11 +132,29 @@ def _generate_pdf(invoice_number: str, payload: InvoiceCreateRequest, user: dict
         page.insert_text((545, y_sender), f"GSTIN: {user.get('gst_number')}", fontsize=9, fontname="helv-bold", color=c_black, align=2)
 
     # Digital Trust Mark (Center-Bottom)
-    page.insert_text((297, 825), f"VERIFIABLE TRUST RECORD | HASH: {payload.content_hash[:16]}...", fontsize=6, fontname="helv", color=c_divider, align=1)
+    page.insert_text((297, 820), f"2ASK VERIFIED LEDGER DOCUMENT | SHA-256: {payload.content_hash[:24]}...{payload.content_hash[-8:]}", fontsize=6, fontname="helv", color=c_divider, align=1)
+    page.insert_text((297, 830), f"TX: {payload.content_hash[:32].upper()}", fontsize=5, fontname="helv", color=c_divider, align=1)
 
     doc.save(pdf_path)
     doc.close()
     return str(pdf_path.resolve())
+
+
+def _embed_pdf_hash_metadata(pdf_path: str | Path, invoice_number: str, user: dict, source_hash: str) -> None:
+    with fitz.open(pdf_path) as doc:
+        metadata = doc.metadata or {}
+        metadata.update(
+            {
+                "title": invoice_number,
+                "author": user.get("name") or "2ASK Ledger",
+                "subject": f"2ASK Ledger invoice hash: {source_hash}",
+                "keywords": f"2ASK Ledger,invoice,sha256:{source_hash}",
+                "creator": "2ASK Ledger",
+                "producer": "2ASK Ledger PDF Engine",
+            }
+        )
+        doc.set_metadata(metadata)
+        doc.saveIncr()
 
 
 def create_invoice(payload: InvoiceCreateRequest, user_id: int = 1) -> dict:
@@ -157,6 +175,8 @@ def create_invoice(payload: InvoiceCreateRequest, user_id: int = 1) -> dict:
     pdf_path = _generate_pdf(invoice_number, payload, user=user)
     gst_amount = round(payload.subtotal * payload.gst_percent / 100, 2)
     total_amount = round(payload.subtotal + gst_amount, 2)
+    metadata_hash = hash_file(pdf_path)
+    _embed_pdf_hash_metadata(pdf_path, invoice_number, user, metadata_hash)
     doc_hash = hash_file(pdf_path)
 
     invoice_id = insert_and_get_id(
@@ -208,10 +228,32 @@ def create_invoice(payload: InvoiceCreateRequest, user_id: int = 1) -> dict:
 
 def update_invoice_status(invoice_id: int, status: str, user_id: int = 1) -> dict:
     execute("UPDATE invoices SET status = ? WHERE id = ?", (status, invoice_id))
+    
+    invoice = row_to_dict(fetch_one("SELECT * FROM invoices WHERE id = ?", (invoice_id,)))
+    
+    # If marked as paid, create a corresponding transaction for the ledger
+    if status == "paid" and invoice:
+        insert_and_get_id(
+            """
+            INSERT INTO transactions (user_id, date, description, amount, direction, category, confidence, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                user_id,
+                datetime.utcnow().date().isoformat(),
+                f"Payment Received: Invoice {invoice['invoice_number']} - {invoice['client_name']}",
+                invoice["total_amount"],
+                "credit",
+                "income",
+                1.0,
+                datetime.utcnow().isoformat(),
+            ),
+        )
+
     action_map = {
         "sent": "invoice_sent",
         "reminder_sent": "payment_reminder_sent",
         "paid": "payment_marked_paid",
     }
     create_audit_event(user_id, "invoice", str(invoice_id), action_map.get(status, "invoice_updated"), {"status": status})
-    return row_to_dict(fetch_one("SELECT * FROM invoices WHERE id = ?", (invoice_id,)))
+    return invoice

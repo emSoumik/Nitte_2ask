@@ -32,7 +32,8 @@ def get_groq_answer(question: str, context: str) -> Optional[Dict[str, Any]]:
             "Always return a JSON object with: "
             "'answer' (markdown report with specific evidence), "
             "'why' (a one-sentence logic summary), "
-            "'supporting_items' (list of 2-4 key metrics extracted from data)."
+            "'supporting_items' (list of 2-4 key metrics extracted from data), "
+            "'suggested_questions' (list of exactly 2-3 short, specific follow-up questions the user might want to ask next, based on the answer just given — e.g. 'What are my top 3 software expenses this month?')."
         )
         
         user_prompt = f"### FINANCIAL CONTEXT:\n{context}\n\n### USER QUESTION:\n{question}"

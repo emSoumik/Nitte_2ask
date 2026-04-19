@@ -1,0 +1,7 @@
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="32" height="32" rx="8" fill="#082F2D"/>
+  <!-- Modern 2 mark -->
+  <path d="M9 11C9 9.89543 9.89543 9 11 9H21C22.1046 9 23 9.89543 23 11V14.5C23 15.6046 22.1046 16.5 21 16.5H11L23 23H9" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Minimal A hint/Trust dot -->
+  <circle cx="26" cy="26" r="3.5" fill="#34C759"/>
+</svg>

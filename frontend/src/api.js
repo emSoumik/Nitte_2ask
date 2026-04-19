@@ -1,8 +1,26 @@
-export const BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
+function normalizeBaseUrl(url) {
+  return url.replace(/\/+$/, '');
+}
+
+function resolveBaseUrl() {
+  const configuredUrl = process.env.REACT_APP_API_URL?.trim();
+  if (configuredUrl) {
+    return normalizeBaseUrl(configuredUrl);
+  }
+
+  if (typeof window === 'undefined') {
+    return '';
+  }
+  return '';
+}
+
+export const BASE_URL = resolveBaseUrl();
 
 function toReadableError(error, fallback) {
   if (error instanceof Error && error.message === 'Failed to fetch') {
-    return `Could not reach the backend at ${BASE_URL}. Start the FastAPI server on port 8000 and try again.`;
+    return BASE_URL
+      ? `Could not reach the backend at ${BASE_URL}. Check that the API is running and reachable.`
+      : 'Could not reach the backend. If you are running locally, start the FastAPI server on port 8000. If this is deployed, configure REACT_APP_API_URL or a same-origin API proxy.';
   }
   return error instanceof Error ? error.message : fallback;
 }
@@ -109,3 +127,12 @@ export async function verifyDocument(file) {
     body: formData,
   });
 }
+
+export const verifyByHash = (documentHash) =>
+  apiFetch('/verification/hash', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ document_hash: documentHash }),
+  });
+
+export const verifyChain = () => apiFetch('/verification/chain');

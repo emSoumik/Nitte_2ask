@@ -2,13 +2,20 @@
   "name": "2ask-ledger-hackathon",
   "version": "1.0.0",
   "scripts": {
-    "install:all": "cd backend && pip install -r requirements.txt && cd ../frontend && npm install",
-    "backend": "cd backend && python -m uvicorn main:app --reload --port 8000",
-    "frontend": "cd frontend && npm start",
-    "reset:zero": "python backend/scripts/reset_zero_state.py",
-    "dev": "concurrently \"npm run backend\" \"npm run frontend\""
+    "postinstall": "npm run setup:python && cd frontend && npm install",
+    "setup:python": "python3 -m venv venv && venv/bin/pip install -r backend/requirements.txt",
+    "install:all": "npm install",
+    "backend": "cd backend && ../venv/bin/python -m uvicorn main:app --reload --port ${BACKEND_PORT:-8000}",
+    "frontend": "wait-on tcp:localhost:8000 && cd frontend && cross-env BROWSER=none PORT=${FRONTEND_PORT:-3000} npm start",
+    "reset:zero": "cd backend && ../venv/bin/python scripts/reset_zero_state.py",
+    "prepare:demo": "cd backend && ../venv/bin/python scripts/prepare_demo.py",
+    "verify:rag": "cd backend && ../venv/bin/python scripts/verify_rag_system.py",
+    "dev": "concurrently --kill-others-on-fail \"npm run backend\" \"npm run frontend\"",
+    "start": "npm run dev"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2"
+    "concurrently": "^8.2.2",
+    "cross-env": "^10.1.0",
+    "wait-on": "^9.0.5"
   }
 }

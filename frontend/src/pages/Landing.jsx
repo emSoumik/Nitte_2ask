@@ -162,15 +162,16 @@ const NavBar = ({ navigate }) => (
         style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}
         onClick={() => navigate('/')}
       >
-        <div
-          style={{
-            width: 32, height: 32, borderRadius: 8,
-            backgroundColor: '#000', border: '1px solid rgba(255,255,255,0.12)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}
-        >
-          <Shield size={16} color="var(--accent-primary)" />
-        </div>
+          <img 
+            src="/favicon.svg" 
+            alt="2ASK Logo" 
+            style={{ 
+              width: 32, 
+              height: 32, 
+              borderRadius: 8,
+              boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
+            }} 
+          />
         <span style={{ fontFamily: 'Outfit', fontWeight: 800, fontSize: 17, letterSpacing: '-0.01em' }}>
           2ASK
         </span>
@@ -628,15 +629,16 @@ const Landing = () => {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div
-              style={{
-                width: 28, height: 28, borderRadius: 7,
-                backgroundColor: '#000', border: '1px solid var(--border-focus)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-              }}
-            >
-              <Shield size={13} color="var(--accent-primary)" />
-            </div>
+            <img 
+              src="/favicon.svg" 
+              alt="2ASK Logo" 
+              style={{ 
+                width: 28, 
+                height: 28, 
+                borderRadius: 7,
+                boxShadow: '0 2px 8px rgba(0,0,0,0.1)'
+              }} 
+            />
             <div>
               <span style={{ fontFamily: 'Outfit', fontWeight: 800, fontSize: 15 }}>2ASK</span>
               <span style={{ fontSize: 12, color: 'var(--text-muted)', marginLeft: 8 }}>

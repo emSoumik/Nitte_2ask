@@ -66,17 +66,16 @@ const Sidebar = ({ setAuth }) => {
     >
       {/* Logo */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 48, paddingLeft: 8 }}>
-        <div
-          style={{
-            width: 32, height: 32,
+        <img 
+          src="/favicon.svg" 
+          alt="2ASK Logo" 
+          style={{ 
+            width: 32, 
+            height: 32, 
             borderRadius: 10,
-            backgroundColor: '#000',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
             boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
-          }}
-        >
-          <Shield size={16} color="#FFF" />
-        </div>
+          }} 
+        />
         <span style={{ fontFamily: 'Outfit, sans-serif', fontWeight: 800, fontSize: 20, letterSpacing: '-0.04em', color: '#000' }}>
           2ASK
         </span>

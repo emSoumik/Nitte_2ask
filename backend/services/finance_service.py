@@ -186,18 +186,21 @@ def compute_health_score() -> dict[str, Any]:
         overdue_score = max(0, 100 - (len(overdue) * 30))
 
     # 4. Cash Buffer: Survival days assuming current burn
-    avg_burn = totals["expense"] / max(len(txns), 1) * 30 if txns else 0
+    # For demo/starting states, assume totals covers roughly a month
+    avg_burn = totals["expense"]
     buffer = totals["savings_delta"]
     if avg_burn > 0:
-        survival_days = buffer / (avg_burn / 30)
-        cash_buffer = min(100, int((survival_days / 90) * 100)) # 90 days is 100 score
+        survival_days = (buffer / avg_burn) * 30
+        cash_buffer = min(100, int((survival_days / 60) * 100)) # 60 days is 100 score for freelancers
     else:
         cash_buffer = 100 if buffer > 0 else 0
 
     # 5. Compliance: Documentation density
     docs = fetch_all("SELECT count(*) as count FROM uploaded_documents")
     doc_count = docs[0]["count"] if docs else 0
-    compliance_readiness = min(100, doc_count * 20)
+    invoices_doc = fetch_all("SELECT count(*) as count FROM invoices")
+    total_docs = doc_count + (invoices_doc[0]["count"] if invoices_doc else 0)
+    compliance_readiness = min(100, total_docs * 20)
 
     factors = [
         {"name": "Income regularity", "score": income_regularity, "weight": 25, "explanation": f"Based on {income_count} credit events."},
@@ -333,12 +336,13 @@ def _build_financial_snapshot() -> dict[str, Any]:
     }
 
 
-def _base_response(answer: str, why: str, supporting_items: list[str], sources: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def _base_response(answer: str, why: str, supporting_items: list[str], sources: list[dict[str, Any]] | None = None, suggested_questions: list[str] | None = None) -> dict[str, Any]:
     return {
         "answer": answer,
         "why": why,
         "supporting_items": supporting_items[:4],
         "sources": sources or [],
+        "suggested_questions": suggested_questions or [],
     }
 
 
@@ -410,6 +414,7 @@ def ask_cfo(question: str) -> dict[str, Any]:
             why=groq_response.get("why", f"Groq reasoning grounded in retrieved evidence. {document_context_note}"),
             supporting_items=groq_response.get("supporting_items", supporting_from_context),
             sources=sources,
+            suggested_questions=groq_response.get("suggested_questions", []),
         )
         create_audit_event(1, "cfo_query", "latest", "cfo_question_answered", {"question": question, "mode": "groq_llm"})
         return response

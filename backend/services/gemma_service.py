@@ -1,3 +1,4 @@
+
 import json
 import os
 from typing import Dict, Any, Optional
@@ -11,9 +12,9 @@ except ImportError:
     GROQ_AVAILABLE = False
 
 # LM Studio configuration
-LM_STUDIO_URL = "http://localhost:1234/v1"
-LM_STUDIO_MODEL = "local-model"  # Generic model name for LM Studio
-LM_STUDIO_TIMEOUT = 30
+LM_STUDIO_URL = os.getenv("LM_STUDIO_URL", "http://localhost:1234/v1")
+LM_STUDIO_MODEL = os.getenv("LM_STUDIO_MODEL", "google/gemma-4-e2b")
+LM_STUDIO_TIMEOUT = int(os.getenv("LM_STUDIO_TIMEOUT", "30"))
 
 # Groq configuration
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
@@ -25,79 +26,92 @@ def _check_lm_studio_available() -> bool:
     try:
         response = requests.get(
             f"{LM_STUDIO_URL}/models",
-            timeout=5
+            timeout=1
         )
         return response.status_code == 200
     except (requests.ConnectionError, requests.Timeout, Exception):
         return False
 
 
+def _is_complex_query(prompt: str) -> bool:
+    """Heuristic to determine if a query needs the capability of a larger cloud model."""
+    complex_keywords = ["forecast", "predict", "analyze trend", "optimization", "complex", "comparison"]
+    if any(k in prompt.lower() for k in complex_keywords):
+        return True
+    # If the prompt is very long, it might be a complex context processing task
+    if len(prompt) > 3000:
+        return True
+    return False
+
+
 def _raw_generate(prompt: str, max_tokens: int = 1024, temperature: float = 0.7) -> str:
     """
-    Generate text using LM Studio (local) or Groq (fallback).
-    
-    Args:
-        prompt: The prompt to send
-        max_tokens: Maximum tokens in response
-        temperature: Sampling temperature (0-1)
-    
-    Returns:
-        Generated text or empty string if both services fail
+    Tiered generation strategy: local model first, cloud model for complexity or fallback.
     """
+    use_cloud_first = _is_complex_query(prompt)
     
-    # Try LM Studio first
-    if _check_lm_studio_available():
+    # 1. Try Local (if not complex or if cloud is unavailable)
+    if not use_cloud_first and _check_lm_studio_available():
         try:
             response = requests.post(
                 f"{LM_STUDIO_URL}/chat/completions",
                 json={
                     "model": LM_STUDIO_MODEL,
                     "messages": [
-                        {
-                            "role": "system",
-                            "content": "You are a helpful financial assistant specializing in freelancer finances, GST, and invoice management."
-                        },
-                        {
-                            "role": "user",
-                            "content": prompt
-                        }
+                        {"role": "system", "content": "You are a helpful financial assistant."},
+                        {"role": "user", "content": prompt}
                     ],
                     "max_tokens": max_tokens,
                     "temperature": temperature
                 },
                 timeout=LM_STUDIO_TIMEOUT
             )
-            
             if response.status_code == 200:
-                result = response.json()
-                if "choices" in result and len(result["choices"]) > 0:
-                    return result["choices"][0]["message"]["content"].strip()
-        except Exception as e:
-            print(f"[LM Studio Error] {str(e)}")
-    
-    # Fallback to Groq
+                content = response.json()["choices"][0]["message"]["content"].strip()
+                if content:
+                    return content
+        except Exception:
+            pass
+
+    # 2. Try Cloud (Groq) for complex queries or as fallback
     if GROQ_AVAILABLE and GROQ_API_KEY:
         try:
             client = Groq(api_key=GROQ_API_KEY)
             message = client.chat.completions.create(
                 model=GROQ_MODEL,
                 messages=[
-                    {
-                        "role": "system",
-                        "content": "You are a helpful financial assistant specializing in freelancer finances, GST, and invoice management."
-                    },
-                    {
-                        "role": "user",
-                        "content": prompt
-                    }
+                    {"role": "system", "content": "You are an expert AI CFO."},
+                    {"role": "user", "content": prompt}
                 ],
                 max_tokens=max_tokens,
                 temperature=temperature
             )
             return message.choices[0].message.content.strip()
-        except Exception as e:
-            print(f"[Groq Error] {str(e)}")
-    
+        except Exception:
+            pass
+
+    # 3. Final attempt at local if cloud failed but was preferred
+    if use_cloud_first and _check_lm_studio_available():
+        try:
+            # (Same local call as above)
+            response = requests.post(
+                f"{LM_STUDIO_URL}/chat/completions",
+                json={
+                    "model": LM_STUDIO_MODEL,
+                    "messages": [
+                        {"role": "system", "content": "You are a helpful financial assistant."},
+                        {"role": "user", "content": prompt}
+                    ],
+                    "max_tokens": max_tokens,
+                    "temperature": temperature
+                },
+                timeout=LM_STUDIO_TIMEOUT
+            )
+            if response.status_code == 200:
+                return response.json()["choices"][0]["message"]["content"].strip()
+        except Exception:
+            pass
+
     return ""
 
 

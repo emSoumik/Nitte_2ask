@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { createInvoice, getInvoices, updateInvoiceStatus, getProfile, BASE_URL } from '../api';
+import { buildInvoiceEmailDraft, openMailApp } from '../emailDrafts';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Receipt, ShieldCheck, Plus, Check, Download,
+  Receipt, ShieldCheck, Plus, Check, Download, Mail,
   AlertCircle, Clock, Save, Trash2, Eye, FileText
 } from 'lucide-react';
 
@@ -40,8 +41,9 @@ export default function InvoiceStudio() {
   const [form, setForm] = useState(initialForm);
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [emailOpened, setEmailOpened] = useState({});
   const [signature, setSignature] = useState(null);
-  const [view, setView] = useState('create'); 
+  const [view, setView] = useState('create');
   const [profile, setProfile] = useState(null);
 
   const load = async () => {
@@ -78,6 +80,13 @@ export default function InvoiceStudio() {
     const newItems = [...form.items];
     newItems[idx][field] = field === 'description' ? value : Number(value);
     setForm({ ...form, items: newItems });
+  };
+
+  const handleEmailInvoice = async (invoice) => {
+    if (!invoice.client_email) return alert('This invoice has no client email address.');
+    handleDownload(invoice.invoice_number);
+    openMailApp(buildInvoiceEmailDraft(invoice, profile));
+    setEmailOpened(prev => ({ ...prev, [invoice.id]: true }));
   };
 
   const handleDownload = (invoiceNumber) => {
@@ -305,10 +314,24 @@ export default function InvoiceStudio() {
                     <h3 style={{ fontSize: 18, fontWeight: 900, marginBottom: 4 }}>{invoice.client_name}</h3>
                     <p style={{ fontSize: 28, fontWeight: 900, letterSpacing: '-0.04em' }}>{currency(invoice.total_amount)}</p>
                  </div>
-                 <div style={{ display: 'flex', gap: 8, marginTop: 'auto' }}>
-                    <button onClick={() => handleDownload(invoice.invoice_number)} className="btn-secondary" style={{ flex: 1, height: 44, border: '1px solid var(--border-primary)', backgroundColor: '#FFF' }}>Download</button>
+                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 'auto' }}>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button onClick={() => handleDownload(invoice.invoice_number)} className="btn-secondary" style={{ flex: 1, height: 40, border: '1px solid var(--border-primary)', backgroundColor: '#FFF', fontSize: 13 }}>
+                        <Download size={13} /> Download
+                      </button>
+                      <button
+                        onClick={() => handleEmailInvoice(invoice)}
+                        disabled={!invoice.client_email}
+                        className={emailOpened[invoice.id] ? 'btn-secondary' : 'btn-primary'}
+                        style={{ flex: 1, height: 40, fontSize: 13, opacity: !invoice.client_email ? 0.4 : 1 }}
+                        title={!invoice.client_email ? 'No client email on record' : ''}
+                      >
+                        <Mail size={13} />
+                        {emailOpened[invoice.id] ? '✓ Email App Opened' : 'Email Invoice'}
+                      </button>
+                    </div>
                     {invoice.status !== 'paid' && (
-                       <button onClick={() => updateInvoiceStatus(invoice.id, 'paid').then(load)} className="btn-primary" style={{ flex: 1, height: 44 }}>Mark Paid</button>
+                       <button onClick={() => updateInvoiceStatus(invoice.id, 'paid').then(load)} className="btn-primary" style={{ width: '100%', height: 40, fontSize: 13 }}>Mark Paid</button>
                     )}
                  </div>
               </div>

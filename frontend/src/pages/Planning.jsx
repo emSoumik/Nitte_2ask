@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { getPlanning, getInvoices } from '../api';
+import { getPlanning, getInvoices, getProfile } from '../api';
+import { buildReminderEmailDraft, openMailApp } from '../emailDrafts';
 import { motion } from 'framer-motion';
 import {
   Calendar, Clock, AlertTriangle, CheckCircle2,
@@ -14,38 +15,19 @@ function daysUntil(dateStr) {
   return Math.round((due - now) / 86400000);
 }
 
-function buildReminderBody(invoice) {
-  const days = Math.abs(daysUntil(invoice.due_date));
-  const isOverdue = daysUntil(invoice.due_date) < 0;
-  return `Dear ${invoice.client_name},
-
-${isOverdue
-  ? `This is a friendly reminder that invoice ${invoice.invoice_number} for ${currency(invoice.total_amount)} was due ${days} day(s) ago.`
-  : `This is a reminder that invoice ${invoice.invoice_number} for ${currency(invoice.total_amount)} is due in ${days} day(s).`
-}
-
-Kindly arrange payment at your earliest convenience.
-
-Invoice Details:
-- Invoice #: ${invoice.invoice_number}
-- Amount: ${currency(invoice.total_amount)}
-- Due Date: ${invoice.due_date}
-
-Thank you for your continued partnership.
-
-Best regards`;
-}
 
 export default function Planning() {
   const [data, setData] = useState(null);
   const [clientInvoices, setClientInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [reminderSent, setReminderSent] = useState({});
+  const [profile, setProfile] = useState(null);
 
   useEffect(() => {
-    Promise.all([getPlanning(), getInvoices()])
-      .then(([planningData, invoiceData]) => {
+    Promise.all([getPlanning(), getInvoices(), getProfile()])
+      .then(([planningData, invoiceData, userProfile]) => {
         setData(planningData);
+        setProfile(userProfile);
         const today = new Date(); today.setHours(0,0,0,0);
         const relevant = invoiceData
           .filter(inv => inv.status !== 'paid')
@@ -55,11 +37,9 @@ export default function Planning() {
       .finally(() => setLoading(false));
   }, []);
 
-  const handleSendReminder = (invoice) => {
-    const subject = encodeURIComponent(`Payment Reminder: ${invoice.invoice_number}`);
-    const body = encodeURIComponent(buildReminderBody(invoice));
-    const email = invoice.client_email || '';
-    window.open(`mailto:${email}?subject=${subject}&body=${body}`, '_blank');
+  const handleSendReminder = async (invoice) => {
+    if (!invoice.client_email) return alert('This invoice has no client email address.');
+    openMailApp(buildReminderEmailDraft(invoice, profile, daysUntil(invoice.due_date) < 0));
     setReminderSent(prev => ({ ...prev, [invoice.id]: true }));
   };
 
@@ -290,11 +270,12 @@ function ReminderCard({ invoice, isOverdue, sent, onSend }) {
       </div>
       <button
         onClick={onSend}
+        disabled={sent}
         className={sent ? 'btn-secondary' : 'btn-primary'}
         style={{ width: '100%', justifyContent: 'center', fontSize: 12, padding: '7px 12px', marginTop: 4 }}
       >
         <Mail size={12} />
-        {sent ? '✓ Reminder Sent' : 'Send Reminder'}
+        {sent ? '✓ Email App Opened' : 'Send Reminder'}
       </button>
     </div>
   );
